@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
+	"github.com/ahmethakanbesel/ekin/pkg/fold"
 )
 
 // SourceKind is where a pipeline gets its ideas and material.
@@ -91,9 +92,10 @@ func (k KnowledgeRef) Pages() PageRange      { return k.pages }
 
 // Source is where a pipeline's ideas and material come from.
 type Source struct {
-	kind         SourceKind
-	instructions string
-	refs         []KnowledgeRef
+	include, exclude []string
+	kind             SourceKind
+	instructions     string
+	refs             []KnowledgeRef
 }
 
 // NewPromptSource returns a source driven by instructions alone.
@@ -139,6 +141,11 @@ func NewKnowledgeSource(instructions string, refs []KnowledgeRef) (Source, error
 // NewSEOSource returns a source that draws keyword opportunities.
 // Instructions are required: they say what the content is for.
 func NewSEOSource(instructions string) (Source, error) {
+	return NewTargetedSEOSource(instructions, nil, nil)
+}
+
+// NewTargetedSEOSource restricts the opportunity pool for this pipeline only.
+func NewTargetedSEOSource(instructions string, include, exclude []string) (Source, error) {
 	instructions, err := parseInstructions(instructions)
 	if err != nil {
 		return Source{}, err
@@ -146,7 +153,61 @@ func NewSEOSource(instructions string) (Source, error) {
 	if instructions == "" {
 		return Source{}, apperror.New(apperror.ValidationFailed, "an SEO source needs instructions describing the content")
 	}
-	return Source{kind: SourceSEO, instructions: instructions}, nil
+	inc, err := keywordTerms(include)
+	if err != nil {
+		return Source{}, err
+	}
+	exc, err := keywordTerms(exclude)
+	if err != nil {
+		return Source{}, err
+	}
+	return Source{kind: SourceSEO, instructions: instructions, include: inc, exclude: exc}, nil
+}
+
+func keywordTerms(raw []string) ([]string, error) {
+	if len(raw) > 50 {
+		return nil, apperror.New(apperror.ValidationFailed, "at most 50 keyword filters per list")
+	}
+	var out []string
+	for _, term := range raw {
+		term = strings.TrimSpace(term)
+		if fold.String(term) == "" || utf8.RuneCountInString(term) > 120 || strings.ContainsAny(term, "\r\n") {
+			return nil, apperror.New(apperror.ValidationFailed, "keyword filters must contain letters or numbers and fit on one line of up to 120 characters")
+		}
+		if !slices.Contains(out, term) {
+			out = append(out, term)
+		}
+	}
+	return out, nil
+}
+
+func (s Source) IncludeKeywords() []string { return slices.Clone(s.include) }
+func (s Source) ExcludeKeywords() []string { return slices.Clone(s.exclude) }
+
+// KeywordFilter matches any included phrase unless an exclusion matches.
+// Compile once per run. Nil preserves the unfiltered listing path.
+func (s Source) KeywordFilter() func(string) bool {
+	if len(s.include)+len(s.exclude) == 0 {
+		return nil
+	}
+	compile := func(terms []string) func(string) bool {
+		for i, t := range terms {
+			terms[i] = fold.String(t)
+		}
+		return func(k string) bool {
+			for _, t := range terms {
+				if strings.Contains(k, t) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	include, exclude := compile(s.IncludeKeywords()), compile(s.ExcludeKeywords())
+	return func(keyword string) bool {
+		k := fold.String(keyword)
+		return (len(s.include) == 0 || include(k)) && !exclude(k)
+	}
 }
 
 // NewFindingsSource returns a source that fixes open audit findings,

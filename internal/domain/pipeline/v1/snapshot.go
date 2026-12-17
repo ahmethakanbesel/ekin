@@ -47,9 +47,11 @@ type ArticleSnapshot struct {
 }
 
 type SourceSnapshot struct {
-	Kind         string        `json:"kind"`
-	Instructions string        `json:"instructions"`
-	Refs         []RefSnapshot `json:"refs,omitempty"`
+	IncludeKeywords []string      `json:"includeKeywords,omitempty"`
+	ExcludeKeywords []string      `json:"excludeKeywords,omitempty"`
+	Kind            string        `json:"kind"`
+	Instructions    string        `json:"instructions"`
+	Refs            []RefSnapshot `json:"refs,omitempty"`
 }
 
 type RefSnapshot struct {
@@ -102,7 +104,7 @@ func (p *Pipeline) Snapshot() Snapshot {
 }
 
 func (s Source) snapshot() SourceSnapshot {
-	out := SourceSnapshot{Kind: string(s.kind), Instructions: s.instructions}
+	out := SourceSnapshot{IncludeKeywords: s.IncludeKeywords(), ExcludeKeywords: s.ExcludeKeywords(), Kind: string(s.kind), Instructions: s.instructions}
 	for _, r := range s.refs {
 		out.Refs = append(out.Refs, RefSnapshot{DocumentID: r.documentID, FromPage: r.pages.from, ToPage: r.pages.to})
 	}
@@ -216,7 +218,7 @@ func sourceFromSnapshot(s SourceSnapshot) (Source, error) {
 		}
 		return NewKnowledgeSource(s.Instructions, refs)
 	case SourceSEO:
-		return NewSEOSource(s.Instructions)
+		return NewTargetedSEOSource(s.Instructions, s.IncludeKeywords, s.ExcludeKeywords)
 	case SourceFindings:
 		return NewFindingsSource(s.Instructions)
 	case SourceVisibility:

@@ -157,8 +157,13 @@ func TestNextFindsTheBestOfAPoolOfAnySize(t *testing.T) {
 			t.Fatalf("import = %d, %v", n, err)
 		}
 	}
-	next, err := svc.Next(ctx, w.ID(), "tr", 1)
+	next, err := svc.Next(ctx, w.ID(), "tr", 1, nil)
 	if err != nil || len(next) != 1 || next[0].Keyword != "kaygı nedir" {
 		t.Fatalf("next = %+v, %v", next, err)
 	}
+	next, err = svc.Next(ctx, w.ID(), "tr", 1, func(word string) bool { return word == "uzun kuyruk 0 0" })
+	if err != nil || len(next) != 1 || next[0].Keyword != "uzun kuyruk 0 0" {
+		t.Fatalf("targeted next = %+v, %v", next, err)
+	}
+
 }

@@ -281,7 +281,7 @@ func (s *Service) PlanRun(ctx context.Context, run pipelinesvc.RunPayload) error
 		if s.seo == nil {
 			return jobdomain.Permanent(errors.New("SEO opportunities are not available on this server"))
 		}
-		if opps, err = s.seo.Next(ctx, p.WorkspaceID(), string(p.Language()), run.Count); err != nil {
+		if opps, err = s.seo.Next(ctx, p.WorkspaceID(), string(p.Language()), run.Count, src.KeywordFilter()); err != nil {
 			return err
 		}
 		if len(opps) == 0 {

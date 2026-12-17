@@ -144,12 +144,36 @@ func (s *Service) SetStatus(ctx context.Context, workspaceID, id uuid.UUID, stat
 }
 
 // Next returns up to n open opportunities in language, best first.
-func (s *Service) Next(ctx context.Context, workspaceID uuid.UUID, language string, n int) ([]seodomain.Opportunity, error) {
+func (s *Service) Next(ctx context.Context, workspaceID uuid.UUID, language string, n int, matches func(string) bool) ([]seodomain.Opportunity, error) {
 	if n <= 0 {
 		return nil, nil
 	}
-	open, _, err := s.repo.List(ctx, workspaceID, Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}, Language: language, Limit: n})
-	return open, err
+	f := Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}, Language: language, Limit: n}
+	if matches == nil {
+		open, _, err := s.repo.List(ctx, workspaceID, f)
+		return open, err
+	}
+	// Walk ranked pages until we fill the batch, even if the first page has no matches.
+	f.Limit = 100
+	var selected []seodomain.Opportunity
+	for {
+		rows, after, err := s.repo.List(ctx, workspaceID, f)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range rows {
+			if matches(o.Keyword) {
+				selected = append(selected, o)
+			}
+			if len(selected) == n {
+				return selected, nil
+			}
+		}
+		if after == "" {
+			return selected, nil
+		}
+		f.After = after
+	}
 }
 
 // Claim gives an open opportunity to a story and reports whether it did:

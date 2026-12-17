@@ -770,7 +770,7 @@ func TestSEOSourceTargetsBestOpportunity(t *testing.T) {
 	if !strings.Contains(string(brief), `Target search keyword:** "ruminasyon nedir"`) {
 		t.Fatalf("brief lacks the keyword:\n%s", brief)
 	}
-	open, _ := f.seo.Next(ctx, f.ws, "tr", 5)
+	open, _ := f.seo.Next(ctx, f.ws, "tr", 5, nil)
 	if len(open) != 1 || open[0].Keyword != "kaygı testi" {
 		t.Fatalf("open after run = %+v", open)
 	}
@@ -1537,7 +1537,7 @@ func TestKeywordTakenMeanwhileGetsNoSecondStory(t *testing.T) {
 	if _, err := f.seo.Import(ctx, f.ws, []seosvc.Item{{Keyword: "ruminasyon nedir", Language: "tr", Volume: 2400}}, "manual"); err != nil {
 		t.Fatal(err)
 	}
-	open, _ := f.seo.Next(ctx, f.ws, "tr", 1)
+	open, _ := f.seo.Next(ctx, f.ws, "tr", 1, nil)
 	other := id.New()
 	f.agent.onIdeas = func() {
 		if ok, err := f.seo.Claim(ctx, f.ws, open[0].ID, other); !ok || err != nil {
