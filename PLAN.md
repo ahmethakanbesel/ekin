@@ -327,3 +327,26 @@ Site growth (see §1):
   needs an OSI licence (it was AGPL-3.0 before); FSL keeps paid hosting with the author.
 - **Name and positioning.** "Ekin" was named for a content studio; decide whether the
   site-growth product keeps it.
+
+## Keyword targeting and paid research
+
+An SEO source can carry two optional lists, `includeKeywords` and
+`excludeKeywords`. A keyword must contain any included phrase (all candidates
+qualify when the list is empty). Any exclusion wins. The pipeline folds case,
+accents and punctuation just as keyword search does. Selection walks the ranked
+open opportunities of this workspace and language until the batch is full or
+the pool runs out. Existing pipelines keep their previous selection behaviour.
+
+The initial o11 integration is a Go client and spending service. It is not yet
+connected to scheduled jobs or the settings screen. The client uses the hosted
+wallet's HTTP call operation with a per-call ceiling, platform credentials and
+an idempotency key. Each workspace's service needs its own connection and
+explicit monthly allowance. The SQLite ledger counts money in integer micro-USD
+by UTC calendar month of submission. Unsettled calls hold their full ceiling.
+Terminal receipts can include supplier charges even for failures.
+
+Before enabling paid research, add sealed workspace connections, inspect the
+provider's available tools and supported markets, and persist invocation IDs on
+jobs. Reconcile lost responses by idempotency key before issuing new work.
+The caller must keep a stable request UUID across retries. Validate live wallet
+and tool response contracts with a capped pilot before scheduling.
