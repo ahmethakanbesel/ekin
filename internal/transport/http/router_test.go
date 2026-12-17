@@ -825,3 +825,25 @@ func TestTemplatesAPI(t *testing.T) {
 	owner.fail("POST", base+"/pipelines", def, 400, "ValidationFailed")
 	owner.call("DELETE", base+"/templates/"+copyT.Id.String(), nil, 204, nil)
 }
+
+func TestPipelineKeywordFilters(t *testing.T) {
+	c := newServer(t).signedIn(t, "owner@example.com")
+	ws := c.workspace("acme")
+	base := "/api/v1/workspaces/" + ws.Id.String() + "/pipelines"
+	def := shortsDefinition()
+	source := map[string]any{"kind": "seo", "instructions": "Compare storage providers", "includeKeywords": []string{"Cloud"}, "excludeKeywords": []string{"jobs"}}
+	def["source"] = source
+	var p gen.Pipeline
+	c.call("POST", base, def, 201, &p)
+	var list struct{ Pipelines []gen.Pipeline }
+	c.call("GET", base, nil, 200, &list)
+	s := list.Pipelines[0].Definition.Source
+	if s.IncludeKeywords == nil || s.ExcludeKeywords == nil || !slices.Equal(*s.IncludeKeywords, []string{"Cloud"}) || !slices.Equal(*s.ExcludeKeywords, []string{"jobs"}) {
+		t.Fatal(s)
+	}
+	source["kind"] = "prompt"
+	c.call("POST", base, def, 400, nil)
+	source["kind"] = "seo"
+	source["includeKeywords"] = []string{"---"}
+	c.call("POST", base, def, 400, nil)
+}

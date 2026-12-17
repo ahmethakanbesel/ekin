@@ -3167,6 +3167,10 @@ export interface components {
             kind: "prompt" | "knowledge" | "seo" | "findings" | "visibility";
             /** @description Required for prompt sources, where it acts as the system prompt; optional guidance for knowledge sources. */
             instructions: string;
+            /** @description SEO only. Match any of these phrases, ignoring case, accents and punctuation. */
+            includeKeywords?: string[];
+            /** @description SEO only. Reject any matching phrase even when an inclusion matches. */
+            excludeKeywords?: string[];
             refs?: components["schemas"]["KnowledgeRef"][];
         };
         Schedule: {

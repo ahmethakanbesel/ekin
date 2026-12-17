@@ -4688,6 +4688,16 @@ components:
           description: >
             Required for prompt sources, where it acts as the system prompt;
             optional guidance for knowledge sources.
+        includeKeywords:
+          type: array
+          description: SEO only. Match any of these phrases, ignoring case, accents and punctuation.
+          maxItems: 50
+          items: { type: string, minLength: 1, maxLength: 120 }
+        excludeKeywords:
+          type: array
+          description: SEO only. Reject any matching phrase even when an inclusion matches.
+          maxItems: 50
+          items: { type: string, minLength: 1, maxLength: 120 }
         refs:
           type: array
           items: { $ref: "#/components/schemas/KnowledgeRef" }

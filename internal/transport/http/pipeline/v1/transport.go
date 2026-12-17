@@ -105,6 +105,9 @@ func ParseOutputs(in gen.Outputs) (pipelinedomain.Outputs, error) {
 }
 
 func parseSource(in gen.Source) (pipelinedomain.Source, error) {
+	if pipelinedomain.SourceKind(in.Kind) != pipelinedomain.SourceSEO && (in.IncludeKeywords != nil || in.ExcludeKeywords != nil) {
+		return pipelinedomain.Source{}, apperror.New(apperror.ValidationFailed, "keyword filters require an SEO source")
+	}
 	switch pipelinedomain.SourceKind(in.Kind) {
 	case pipelinedomain.SourcePrompt:
 		if in.Refs != nil && len(*in.Refs) > 0 {
@@ -131,7 +134,14 @@ func parseSource(in gen.Source) (pipelinedomain.Source, error) {
 		if in.Refs != nil && len(*in.Refs) > 0 {
 			return pipelinedomain.Source{}, apperror.New(apperror.ValidationFailed, "an SEO source takes no document references")
 		}
-		return pipelinedomain.NewSEOSource(in.Instructions)
+		var include, exclude []string
+		if in.IncludeKeywords != nil {
+			include = *in.IncludeKeywords
+		}
+		if in.ExcludeKeywords != nil {
+			exclude = *in.ExcludeKeywords
+		}
+		return pipelinedomain.NewTargetedSEOSource(in.Instructions, include, exclude)
 	case pipelinedomain.SourceVisibility:
 		if in.Refs != nil && len(*in.Refs) > 0 {
 			return pipelinedomain.Source{}, apperror.New(apperror.ValidationFailed, "a visibility source takes no document references")
@@ -181,6 +191,12 @@ func definitionToWire(p *pipelinedomain.Pipeline) gen.PipelineDefinition {
 	}
 	source := p.Source()
 	def.Source = gen.Source{Kind: gen.SourceKind(source.Kind()), Instructions: source.Instructions()}
+	if inc := source.IncludeKeywords(); len(inc) > 0 {
+		def.Source.IncludeKeywords = &inc
+	}
+	if exc := source.ExcludeKeywords(); len(exc) > 0 {
+		def.Source.ExcludeKeywords = &exc
+	}
 	if refs := source.Refs(); len(refs) > 0 {
 		wire := make([]gen.KnowledgeRef, 0, len(refs))
 		for _, r := range refs {
