@@ -61,7 +61,13 @@ export type OutputsValues = {
 export type PipelineFormValues = OutputsValues & {
   name: string
   language: Language
-  source: { kind: SourceKind; instructions: string; refs: RefValues[] }
+  source: {
+    kind: SourceKind
+    instructions: string
+    includeKeywords: string
+    excludeKeywords: string
+    refs: RefValues[]
+  }
   scheduled: boolean
   schedule: { cron: string; timezone: string; batch: string }
   /** The house style: an id, NO_TEMPLATE for none, "" for the workspace default. */
@@ -171,7 +177,13 @@ export function defaultValues(workspaceTimezone: string): PipelineFormValues {
     name: "",
     language: "en",
     ...defaultOutputs(),
-    source: { kind: "prompt", instructions: "", refs: [] },
+    source: {
+      kind: "prompt",
+      instructions: "",
+      includeKeywords: "",
+      excludeKeywords: "",
+      refs: [],
+    },
     scheduled: false,
     schedule: { cron: "0 2 * * *", timezone: workspaceTimezone, batch: "1" },
     templateId: "",
@@ -206,6 +218,8 @@ export function fromDefinition(
     source: {
       kind: def.source.kind,
       instructions: def.source.instructions,
+      includeKeywords: def.source.includeKeywords?.join("\n") ?? "",
+      excludeKeywords: def.source.excludeKeywords?.join("\n") ?? "",
       refs: (def.source.refs ?? []).map((r) => ({
         documentId: r.documentId,
         fromPage: r.fromPage ? String(r.fromPage) : "",
@@ -265,6 +279,14 @@ export function toRefs(refs: RefValues[]): KnowledgeRef[] {
 
 /** Builds the wire definition. Call only on values that validate. */
 export function toDefinition(v: PipelineFormValues): PipelineDefinition {
+  const terms = (value: string) => {
+    if (v.source.kind !== "seo") return undefined
+    const lines = value
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+    return lines.length ? lines : undefined
+  }
   const def: PipelineDefinition = {
     name: v.name.trim(),
     language: v.language,
@@ -272,6 +294,8 @@ export function toDefinition(v: PipelineFormValues): PipelineDefinition {
     source: {
       kind: v.source.kind,
       instructions: v.source.instructions.trim(),
+      includeKeywords: terms(v.source.includeKeywords),
+      excludeKeywords: terms(v.source.excludeKeywords),
       refs: v.source.kind === "knowledge" ? toRefs(v.source.refs) : undefined,
     },
     schedule: v.scheduled

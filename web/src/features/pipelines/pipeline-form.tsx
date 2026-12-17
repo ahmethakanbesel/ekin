@@ -269,6 +269,28 @@ export function PipelineForm({
             )}
           </form.Field>
 
+          {sourceKind === "seo" &&
+            (["includeKeywords", "excludeKeywords"] as const).map((key) => (
+              <form.Field key={key} name={`source.${key}` as const}>
+                {(field) => (
+                  <Row
+                    label={m.pipelineForm[key]}
+                    htmlFor={`pl-${key}`}
+                    hint={`${key === "includeKeywords" ? m.pipelineForm.includeHint : m.pipelineForm.excludeHint} ${m.pipelineForm.termLimits}`}
+                    error={shown(field.state.meta)}
+                  >
+                    <Textarea
+                      id={`pl-${key}`}
+                      rows={3}
+                      disabled={readOnly}
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      onBlur={field.handleBlur}
+                    />
+                  </Row>
+                )}
+              </form.Field>
+            ))}
           <form.Field name="source.instructions">
             {(field) => (
               <Row
