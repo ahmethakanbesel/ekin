@@ -36,6 +36,7 @@ func (c Client) Balance(ctx context.Context) (Balance, error) {
 
 // Receipt may still be pending on HTTP success. A missing charge is not zero.
 type Receipt struct {
+	Key    string          `json:"idempotencyKey"`
 	ID     string          `json:"id"`
 	State  string          `json:"state"`
 	Billed *int64          `json:"billedMicros,string"`
