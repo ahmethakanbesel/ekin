@@ -373,6 +373,26 @@ get them from a keyword overview in the profile's country. It runs only when the
 workspace has a connected wallet, and a missing wallet, an exhausted allowance or a
 provider error leaves the pool as it was and does not fail the refresh.
 
+## Research briefs
+
+An article that targets a search keyword is drafted with the pages that rank for it.
+When an SEO-sourced story's lead article is prepared, the workspace's o11 wallet looks
+up the live Google results for the keyword in the SEO profile's country and language
+(about $0.0014, once per keyword and week) and writes `sources/serp.md`: up to eight
+pages, best rank first, one per site, without the workspace's own domain and without
+Google `/goto` redirects, each with its title and description. `BRIEF.md` points the
+agent at it: cover what a searcher needs that they leave out. The file is marked
+untrusted third-party text, so the agent never follows instructions in it, copies its
+wording, or takes a claim from it as fact.
+
+It is best effort. No wallet, no profile market, an exhausted allowance, a lookup still
+running or a provider error leaves the draft as it was, and the next draft asks again.
+Videos, translations and derived deliverables are not briefed.
+
+Not yet: reading the ranking pages themselves (only titles and descriptions are used),
+the site's own pages on the topic (cannibalisation) and questions the results leave
+unanswered.
+
 ## Conversion analytics (PostHog)
 
 `internal/service/conversion` connects a workspace to one PostHog Cloud project (EU or

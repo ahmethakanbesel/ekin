@@ -236,6 +236,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		Sites:      site,
 		Repos:      publishing.Repositories(),
 		Visibility: visibility,
+		SERP:       paidSERP(wallet, seo),
 		Log:        log.With(slog.String("component", "production")),
 	})
 	if err != nil {

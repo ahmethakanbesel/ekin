@@ -210,6 +210,7 @@ type Service struct {
 	sites      Sites
 	repos      Repositories
 	visibility Visibility
+	serp       SERP
 	publishers map[pipelinedomain.Kind]Publisher
 	log        *slog.Logger
 	now        func() time.Time
@@ -241,8 +242,15 @@ type Deps struct {
 	Repos Repositories
 	// Visibility is optional: without it visibility pipelines are refused.
 	Visibility Visibility
-	Log        *slog.Logger
+	// SERP is optional: it returns the briefing on the pages that rank for a
+	// keyword, empty when there is none or the workspace has no paid research.
+	SERP SERP
+	Log  *slog.Logger
 }
+
+// SERP looks up who ranks for a search keyword, as markdown an authoring agent
+// reads (the research service). A failed lookup leaves a draft without it.
+type SERP func(ctx context.Context, workspaceID uuid.UUID, keyword string) (string, error)
 
 // NewService returns a Service.
 func NewService(cfg Config, d Deps) *Service {
@@ -275,7 +283,7 @@ func NewService(cfg Config, d Deps) *Service {
 	return &Service{
 		cfg: cfg, stories: d.Stories, pipelines: d.Pipelines, knowledge: d.Knowledge, jobs: d.Jobs, tx: d.Tx,
 		blobs: d.Blobs, agent: d.Agent, renderer: d.Renderer, notifier: notifier, dedupe: d.Dedupe, seo: d.SEO, templates: d.Templates, voices: d.Voices,
-		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
+		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
 	}
 }
 
