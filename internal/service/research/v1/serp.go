@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
@@ -164,7 +165,7 @@ func (s *Service) Brief(ctx context.Context, keyword, country, language, own str
 	b := Briefing{Keyword: keyword, Results: Competing(serp.Results, own, BriefResults), Questions: serp.Questions}
 	if s.reader != nil {
 		b.Pages = map[string]crawl.Document{}
-		for _, r := range b.Results[:min(BriefReads, len(b.Results))] {
+		for _, r := range readable(b.Results, BriefReads) {
 			doc, err := s.reader.Read(ctx, r.URL)
 			if err != nil {
 				slog.InfoContext(ctx, "research: ranking page not read", "url", r.URL, "err", err)
@@ -174,4 +175,28 @@ func (s *Service) Brief(ctx context.Context, keyword, country, language, own str
 		}
 	}
 	return b, nil
+}
+
+// videoHosts serve a player, not text a page read could use.
+var videoHosts = []string{"youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "dailymotion.com", "instagram.com", "facebook.com"}
+
+// readable returns the first n results worth reading as text: videos and social
+// posts are listed in the briefing but take no read.
+func readable(results []crawl4ai.Result, n int) []crawl4ai.Result {
+	var out []crawl4ai.Result
+	for _, r := range results {
+		if len(out) == n {
+			break
+		}
+		u, err := url.Parse(r.URL)
+		if err != nil {
+			continue
+		}
+		host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+		if slices.ContainsFunc(videoHosts, func(v string) bool { return host == v || strings.HasSuffix(host, "."+v) }) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
 }

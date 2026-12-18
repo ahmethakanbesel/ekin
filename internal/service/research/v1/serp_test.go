@@ -106,6 +106,7 @@ func TestBrief(t *testing.T) {
 	raw := `{"data":{"people_also_ask":["Why?"]},"rows":[
 	  {"position":1,"domain":"google.com","url":"https://www.google.com/goto?url=x","title":"redirect"},
 	  {"position":2,"domain":"a.com","url":"https://a.com/x","title":"A","snippet":"about a"},
+	  {"position":2,"domain":"youtube.com","url":"https://www.youtube.com/watch?v=1","title":"V"},
 	  {"position":3,"domain":"b.com","url":"https://b.com/x","title":"B"},
 	  {"position":4,"domain":"c.com","url":"https://c.com/x","title":"C"},
 	  {"position":5,"domain":"d.com","url":"https://d.com/x","title":"D"}]}`
@@ -127,7 +128,7 @@ func TestBrief(t *testing.T) {
 				svc.WithReader(tt.reader)
 			}
 			b, err := svc.Brief(context.Background(), "anksiyete", "TR", "tr", "mine.com")
-			if err != nil || len(b.Results) != 4 || b.Results[0].Title != "A" || len(b.Questions) != 1 || len(b.Pages) != tt.wantPages {
+			if err != nil || len(b.Results) != 5 || b.Results[0].Title != "A" || len(b.Questions) != 1 || len(b.Pages) != tt.wantPages {
 				t.Fatalf("%+v %v", b, err)
 			}
 			if tt.reader != nil && strings.Join(tt.reader.reads, ",") != strings.Join(tt.wantReads, ",") {
