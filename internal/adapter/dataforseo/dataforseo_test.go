@@ -21,6 +21,9 @@ func TestKeywordOverviewParams(t *testing.T) {
 		wantErr bool
 	}{
 		{"dedupes and normalises", []string{" Psikolog  Programı ", "psikolog programı", ""}, tr, 1, 12_726, false},
+		{"too long", []string{strings.Repeat("a", 81)}, tr, 0, 0, true},
+		{"too many words", []string{"a b c d e f g h i j k"}, tr, 0, 0, true},
+		{"ten words ok", []string{"a b c d e f g h i j"}, tr, 1, 12_726, false},
 		{"empty", []string{" "}, tr, 0, 0, true},
 		{"too many", many, tr, 0, 0, true},
 		{"no market", []string{"a"}, Market{}, 0, 0, true},

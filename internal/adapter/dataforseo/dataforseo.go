@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // o11 tool IDs from its DataForSEO catalog.
@@ -25,7 +26,11 @@ const (
 	OrganicCeiling int64 = 2_200
 )
 
-const maxKeywords = 700
+const (
+	maxKeywords     = 700
+	maxKeywordRunes = 80
+	maxKeywordWords = 10
+)
 
 // Market is a DataForSEO location and language.
 type Market struct {
@@ -42,10 +47,14 @@ func KeywordOverviewParams(keywords []string, m Market) (map[string]any, int64, 
 	seen := map[string]bool{}
 	for _, k := range keywords {
 		k = strings.ToLower(strings.Join(strings.Fields(k), " "))
-		if k != "" && !seen[k] {
-			seen[k] = true
-			clean = append(clean, k)
+		if k == "" || seen[k] {
+			continue
 		}
+		if utf8.RuneCountInString(k) > maxKeywordRunes || len(strings.Fields(k)) > maxKeywordWords {
+			return nil, 0, fmt.Errorf("dataforseo: keyword %q exceeds %d characters or %d words", k, maxKeywordRunes, maxKeywordWords)
+		}
+		seen[k] = true
+		clean = append(clean, k)
 	}
 	if len(clean) == 0 || len(clean) > maxKeywords {
 		return nil, 0, fmt.Errorf("dataforseo: need 1 to %d keywords", maxKeywords)
