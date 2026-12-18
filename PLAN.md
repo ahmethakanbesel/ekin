@@ -337,16 +337,26 @@ accents and punctuation just as keyword search does. Selection walks the ranked
 open opportunities of this workspace and language until the batch is full or
 the pool runs out. Existing pipelines keep their previous selection behaviour.
 
-The initial o11 integration is a Go client and spending service. It is not yet
-connected to scheduled jobs or the settings screen. The client uses the hosted
+Workspace managers configure sealed o11 keys, card IDs and allowances in
+Settings › SEO. Scheduled research remains disabled. The client uses the hosted
 wallet's HTTP call operation with a per-call ceiling, platform credentials and
 an idempotency key. Each workspace's service needs its own connection and
 explicit monthly allowance. The SQLite ledger counts money in integer micro-USD
 by UTC calendar month of submission. Unsettled calls hold their full ceiling.
 Terminal receipts can include supplier charges even for failures.
 
-Before enabling paid research, add sealed workspace connections, inspect the
-provider's available tools and supported markets, and persist invocation IDs on
-jobs. Reconcile lost responses by idempotency key before issuing new work.
+The ledger binds invocation IDs to workspace request IDs so polling after a
+restart does not require a new paid call. Before enabling paid research,
+inspect the provider's tool schemas and available markets. Reconcile lost
+responses by idempotency key before issuing new work.
 The caller must keep a stable request UUID across retries. Validate live wallet
 and tool response contracts with a capped pilot before scheduling.
+
+## Google AI performance
+
+The daily Search Console sync fetches a separate property-level date series
+with web scope `generativeAi`. Refreshing 90 days also covers connections made
+before the feature shipped. The `ai_daily` dimension stores clicks and
+impressions only, with no ranking position shown in the API or UI. A failed
+optional fetch leaves existing rows intact and cannot block the normal sync.
+The overview omits incomplete windows. AI figures overlap overall web traffic.

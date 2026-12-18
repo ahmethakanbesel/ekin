@@ -291,6 +291,20 @@ Changes run only on workers that share the server's database (`ekin worker` besi
 `ekin serve`, or `ekin all`), never on a remote hybrid worker, and the build needs the
 site's toolchain on that host: the `ekin` image has git, Node.js and npm.
 
+## Workspace research wallet
+
+Workspace managers can connect an o11 key under **Settings › SEO**. If the key
+covers several cards, enter the card UUID. Use a dedicated card per workspace.
+Saving a new key or changing cards checks the balance endpoint. A budget-only
+edit keeps the saved key when the password field is blank.
+
+The monthly limit starts at zero. It is a USD ceiling for Ekin's o11 requests
+in that workspace, independent of wallet funds or other applications using
+the card. Billed amounts and pending reservations count toward the limit for
+the UTC month in which a request was submitted. Disconnecting removes the key
+and resets the limit, preserving the ledger. OpenSEO refreshes still use their
+existing provider. Connecting a wallet does not initiate paid research.
+
 ## Search Console
 
 **Settings › Publishing › Google Search Console** connects the workspace to one Search
@@ -307,6 +321,14 @@ shows the site's totals against the period before and the top pages and queries;
 published article's or change's story shows its pages' 28 days before going live
 against the days since, per day; and the email digest says which pages' clicks moved most
 this week against the week before.
+
+The **Google AI features** panel shows clicks, impressions and click-through
+rate for AI Overviews and AI Mode. These clicks already contribute to the
+overall web report. Google groups these figures by property, while Ekin sums
+the overall page rows, so the counts can differ. Google does not supply a
+position for this breakdown. Every sync also requests up to 90 days of daily
+AI totals. If this separate request fails, ordinary search metrics still sync.
+The panel requires coverage of the whole selected window.
 
 ## AI visibility
 
