@@ -373,6 +373,34 @@ get them from a keyword overview in the profile's country. It runs only when the
 workspace has a connected wallet, and a missing wallet, an exhausted allowance or a
 provider error leaves the pool as it was and does not fail the refresh.
 
+## Conversion analytics (PostHog)
+
+`internal/service/conversion` connects a workspace to one PostHog Cloud project (EU or
+US; self-hosted instances are not supported, so the host is never user-supplied) with a
+personal API key that has the `query:read` scope, sealed like the o11 and Search Console
+credentials, and a list of goal events (at most 10, such as `signup_completed`). Saving
+asks PostHog once whether the key can read the project, with the same statements a sync
+runs, before anything is stored.
+
+A `conversion.sync` job on the io queue, due 24h after the last, runs HogQL through
+`/api/projects/:id/query/` for the last 90 days on a first sync, then the last 3 days
+again and what is new. It keeps daily aggregates only (`web_daily`): per page, page views
+and goal events; per channel, distinct sessions and goal events (on the pseudo path `*`).
+A statement that returns 200,000 rows fails the sync rather than truncating it.
+
+A visit belongs to the channel its session started from (`session.$entry_referring_domain`
+and `session.$entry_utm_source`); if PostHog rejects that, the sync reads each event's own
+referrer and logs why. `conversion.Classify` names the channel in Go: AI assistants
+(ChatGPT, Perplexity, Gemini, Claude, Copilot, Grok, DeepSeek, …) by referring domain, or
+by a `utm_source` naming one when the browser sent no referrer; search engines, social
+sites, `direct`, `internal` (the site's own pages), `campaign` (a tagged link from nowhere
+known) and `other`. Answer engines often strip the referrer, so AI channel counts are a
+floor. Rates are conversions per session for channels and per view for pages.
+
+Not yet: the owner API and settings screen to connect a project, the overview and
+per-article figures in the UI, and the digest line. The statements have not been run
+against a live PostHog project.
+
 ## ChatGPT and Gemini search
 
 A visibility check may list `o11/chatgpt-search` or `o11/gemini-search` as models. They
