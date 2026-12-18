@@ -202,6 +202,50 @@ func ParseKeywordOverview(raw json.RawMessage) ([]KeywordMetrics, error) {
 	return out, nil
 }
 
+// MaxQuestions is how many "People also ask" questions a SERP keeps.
+const MaxQuestions = 8
+
+// ParseQuestions reads the "People also ask" questions of a live Google SERP, in
+// order and without repeats. A SERP that shows none yields none. The shape
+// follows DataForSEO's documentation (a people_also_ask item whose elements
+// carry the question as their title); the captured fixtures have none, so it is
+// tested on a constructed response.
+func ParseQuestions(raw json.RawMessage) ([]string, error) {
+	rs, err := results(raw)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, r := range rs {
+		var wrap struct {
+			Items []struct {
+				Type  string `json:"type"`
+				Items []struct {
+					Title string `json:"title"`
+				} `json:"items"`
+			} `json:"items"`
+		}
+		if json.Unmarshal(r, &wrap) != nil {
+			continue
+		}
+		for _, it := range wrap.Items {
+			if it.Type != "people_also_ask" {
+				continue
+			}
+			for _, q := range it.Items {
+				q := strings.Join(strings.Fields(q.Title), " ")
+				if q == "" || seen[strings.ToLower(q)] || len(out) == MaxQuestions {
+					continue
+				}
+				seen[strings.ToLower(q)] = true
+				out = append(out, q)
+			}
+		}
+	}
+	return out, nil
+}
+
 // ParseOrganic reads a live Google SERP, keeping organic results only.
 func ParseOrganic(raw json.RawMessage) ([]Result, error) {
 	rs, err := results(raw)

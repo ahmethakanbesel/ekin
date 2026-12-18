@@ -3,6 +3,8 @@ package dataforseo
 import (
 	"encoding/json"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -81,6 +83,39 @@ func TestParseOrganic(t *testing.T) {
 	got, err := ParseOrganic(json.RawMessage(raw))
 	if err != nil || len(got) != 1 || got[0].Rank != 1 || got[0].Domain != "a.com" {
 		t.Fatal(got, err)
+	}
+}
+
+func TestParseQuestions(t *testing.T) {
+	ask := func(titles ...string) string {
+		els := make([]string, len(titles))
+		for i, q := range titles {
+			els[i] = `{"type":"people_also_ask_element","title":` + strconv.Quote(q) + `}`
+		}
+		return `{"type":"people_also_ask","items":[` + strings.Join(els, ",") + `]}`
+	}
+	many := make([]string, 12)
+	for i := range many {
+		many[i] = "question " + strconv.Itoa(i)
+	}
+	tests := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{"questions in order", `[{"items":[{"type":"organic","title":"x"},` + ask("Anksiyete nedir?", "  Belirtileri\n nelerdir? ") + `]}]`, []string{"Anksiyete nedir?", "Belirtileri nelerdir?"}},
+		{"repeats and blanks dropped", `[{"items":[` + ask("A?", "a?", "", "B?") + `]}]`, []string{"A?", "B?"}},
+		{"capped", `[{"items":[` + ask(many...) + `]}]`, many[:MaxQuestions]},
+		{"none shown", `[{"items":[{"type":"organic","title":"x"}]}]`, nil},
+		{"through the task envelope", `{"tasks":[{"status_code":20000,"result":[{"items":[` + ask("Q?") + `]}]}]}`, []string{"Q?"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseQuestions(json.RawMessage(tt.raw))
+			if err != nil || !slices.Equal(got, tt.want) {
+				t.Fatalf("got %v, %v; want %v", got, err, tt.want)
+			}
+		})
 	}
 }
 
