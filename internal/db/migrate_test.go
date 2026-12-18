@@ -78,3 +78,53 @@ func TestSelfReviewMovesIntoProduction(t *testing.T) {
 		}
 	}
 }
+
+// TestSearchAIUpgrade keeps both existing dimensions and wallet reservations
+// when extending the search metrics check constraint and adding receipt IDs.
+func TestSearchAIUpgrade(t *testing.T) {
+	ctx := t.Context()
+	d, err := Open(ctx, filepath.Join(t.TempDir(), "ekin.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	p, err := provider(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.UpTo(ctx, 39); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := d.Writer.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO workspaces(id,name,timezone,created_at,updated_at) VALUES('w','test','UTC',0,0)`)
+	exec(`INSERT INTO search_metrics VALUES ('w','page',0,'/page',1,3,4.5),('w','query',0,'query',2,7,5.5)`)
+	exec(`INSERT INTO usage_reservations VALUES('w','req','search',0,100,NULL)`)
+	verify := func() {
+		t.Helper()
+		var count, clicks, impressions, position, held int
+		if err := d.Reader.QueryRowContext(ctx, `SELECT count(*),sum(clicks),sum(impressions),sum(position) FROM search_metrics`).Scan(&count, &clicks, &impressions, &position); err != nil {
+			t.Fatal(err)
+		}
+		if count != 2 || clicks != 3 || impressions != 10 || position != 10 {
+			t.Fatal(count, clicks, impressions, position)
+		}
+		if err := d.Reader.QueryRowContext(ctx, `SELECT ceiling FROM usage_reservations WHERE billed IS NULL`).Scan(&held); err != nil || held != 100 {
+			t.Fatal(held, err)
+		}
+	}
+	if _, err = p.UpTo(ctx, 41); err != nil {
+		t.Fatal(err)
+	}
+	verify()
+	exec(`INSERT INTO search_metrics VALUES ('w','ai_daily',0,'property',1,1,0)`)
+	exec(`UPDATE usage_reservations SET invocation_id='receipt'`)
+	if _, err = p.DownTo(ctx, 39); err != nil {
+		t.Fatal(err)
+	}
+	verify()
+}
