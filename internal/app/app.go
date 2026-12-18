@@ -3,6 +3,9 @@
 package app
 
 import (
+	usagerepo "github.com/ahmethakanbesel/ekin/internal/repository/usage/v1"
+	usagesvc "github.com/ahmethakanbesel/ekin/internal/service/usage/v1"
+
 	"context"
 	"errors"
 	"log/slog"
@@ -96,6 +99,7 @@ type App struct {
 	settings   *settingssvc.Service
 	notify     *notifysvc.Service
 	publishing *publishingsvc.Service
+	wallet     *usagesvc.Connections
 	seo        *seosvc.Service
 	site       *sitesvc.Service
 	analytics  *analyticssvc.Service
@@ -240,6 +244,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		settings:   settings,
 		notify:     notify,
 		publishing: publishing,
+		wallet:     usagesvc.NewConnections(settingsrepo.NewSQLite(tx), usagerepo.NewSQLite(tx), tx, box),
 		seo:        seo,
 		site:       site,
 		analytics:  analytics,
@@ -383,6 +388,7 @@ func (a *App) Router() (http.Handler, error) {
 		Feed:        a.notify,
 		Inviter:     inviter{a.notify, a.workspaces},
 		Publishing:  a.publishing,
+		Wallet:      a.wallet,
 		SEO:         a.seo,
 		Site:        a.site,
 		Analytics:   a.analytics,

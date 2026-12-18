@@ -837,6 +837,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/seo/o11": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getWalletSettings"];
+        put: operations["saveWalletSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/seo/openseo": {
         parameters: {
             query?: never;
@@ -2936,6 +2954,26 @@ export interface components {
             minVolume?: number;
             /** @description The most a direct refresh with this profile should spend. */
             readonly estimatedCredits?: number;
+        };
+        WalletSettings: {
+            configured: boolean;
+            revision: string;
+            cardId: string;
+            /** Format: int64 */
+            monthlyMicros: number;
+            /** Format: int64 */
+            billedMicros: number;
+            /** Format: int64 */
+            reservedMicros: number;
+        };
+        WalletUpdate: {
+            revision: string;
+            cardId: string;
+            /** Format: int64 */
+            monthlyMicros: number;
+            /** @description Omit to keep the saved key. */
+            apiKey?: string;
+            disconnect?: boolean;
         };
         OpenSEOProject: {
             id: string;
@@ -5046,6 +5084,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SEOProfile"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getWalletSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace o11 settings and current UTC month usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveWalletSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletUpdate"];
+            };
+        };
+        responses: {
+            /** @description Workspace o11 settings and current UTC month usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletSettings"];
                 };
             };
             default: components["responses"]["Error"];

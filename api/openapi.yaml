@@ -1335,6 +1335,35 @@ paths:
               schema: { $ref: "#/components/schemas/SEOProfile" }
         default: { $ref: "#/components/responses/Error" }
 
+  /workspaces/{workspaceId}/seo/o11:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      operationId: getWalletSettings
+      tags: [seo]
+      responses:
+        "200":
+          description: Workspace o11 settings and current UTC month usage.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WalletSettings" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: saveWalletSettings
+      tags: [seo]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WalletUpdate" }
+      responses:
+        "200":
+          description: Workspace o11 settings and current UTC month usage.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WalletSettings" }
+        default: { $ref: "#/components/responses/Error" }
+
   /workspaces/{workspaceId}/seo/openseo:
     parameters:
       - $ref: "#/components/parameters/WorkspaceId"
@@ -4396,6 +4425,27 @@ components:
           type: integer
           readOnly: true
           description: The most a direct refresh with this profile should spend.
+
+    WalletSettings:
+      type: object
+      required: [configured, revision, cardId, monthlyMicros, billedMicros, reservedMicros]
+      properties:
+        configured: { type: boolean }
+        revision: { type: string }
+        cardId: { type: string }
+        monthlyMicros: { type: integer, format: int64 }
+        billedMicros: { type: integer, format: int64 }
+        reservedMicros: { type: integer, format: int64 }
+
+    WalletUpdate:
+      type: object
+      required: [revision, cardId, monthlyMicros]
+      properties:
+        revision: { type: string }
+        cardId: { type: string }
+        monthlyMicros: { type: integer, format: int64, minimum: 0, maximum: 9007199254740991 }
+        apiKey: { type: string, writeOnly: true, maxLength: 4096, description: Omit to keep the saved key. }
+        disconnect: { type: boolean }
 
     OpenSEOProject:
       type: object

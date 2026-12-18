@@ -4,6 +4,9 @@
 package httptransport
 
 import (
+	usagesvc "github.com/ahmethakanbesel/ekin/internal/service/usage/v1"
+	usagehandler "github.com/ahmethakanbesel/ekin/internal/transport/http/usage/v1"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,6 +81,7 @@ type Deps struct {
 	Inviter    identityhandler.Inviter
 	System     *systemhandler.Handler
 	Publishing *publishingsvc.Service
+	Wallet     *usagesvc.Connections
 	SEO        *seosvc.Service
 	Site       *sitesvc.Service
 	Analytics  *analyticssvc.Service
@@ -109,6 +113,7 @@ type (
 	stories    = storyhandler.Handler
 	system     = systemhandler.Handler
 	publishing = publishinghandler.Handler
+	wallet     = usagehandler.Handler
 	seo        = seohandler.Handler
 	sites      = sitehandler.Handler
 	searches   = analyticshandler.Handler
@@ -129,6 +134,7 @@ type server struct {
 	*stories
 	*system
 	*publishing
+	*wallet
 	*seo
 	*sites
 	*searches
@@ -170,6 +176,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 		stories:    storyhandler.New(d.Production, d.Feed),
 		system:     d.System,
 		publishing: publishinghandler.New(d.Publishing),
+		wallet:     usagehandler.New(d.Wallet),
 		seo:        seohandler.New(d.SEO),
 		sites:      sitehandler.New(d.Site),
 		searches:   analyticshandler.New(d.Analytics, d.Production),

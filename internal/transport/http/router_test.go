@@ -1,6 +1,9 @@
 package httptransport_test
 
 import (
+	usagerepo "github.com/ahmethakanbesel/ekin/internal/repository/usage/v1"
+	usagesvc "github.com/ahmethakanbesel/ekin/internal/service/usage/v1"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -132,6 +135,7 @@ func newServer(t *testing.T) *server {
 		Asker: func(context.Context) visibilitysvc.Asker { return fakeModels{} },
 	})
 	router, err := httptransport.NewRouter(httptransport.Deps{
+		Wallet:     usagesvc.NewConnections(settingsrepo.NewSQLite(tx), usagerepo.NewSQLite(tx), tx, box),
 		Production: production,
 		Site:       site,
 		Analytics:  analytics,
@@ -846,4 +850,28 @@ func TestPipelineKeywordFilters(t *testing.T) {
 	source["kind"] = "seo"
 	source["includeKeywords"] = []string{"---"}
 	c.call("POST", base, def, 400, nil)
+}
+
+func TestWorkspaceWalletSettings(t *testing.T) {
+	srv := newServer(t)
+	c := srv.signedIn(t, "first@example.com")
+	ws := c.workspace("first")
+	path := "/api/v1/workspaces/" + ws.Id.String() + "/seo/o11"
+	var initial gen.WalletSettings
+	c.call("GET", path, nil, 200, &initial)
+	if initial.Configured || initial.MonthlyMicros != 0 {
+		t.Fatal(initial)
+	}
+	other := srv.signedIn(t, "second@example.com")
+	other.call("GET", path, nil, 404, nil)
+	input := map[string]any{"revision": "", "monthlyMicros": 0, "cardId": ""}
+	c.call("PUT", path, input, 400, nil)
+	input["disconnect"] = true
+	other.call("PUT", path, input, 404, nil)
+	var result map[string]any
+	c.call("PUT", path, input, 200, &result)
+	if _, ok := result["apiKey"]; ok || result["revision"] == "" {
+		t.Fatal(result)
+	}
+	c.call("PUT", path, input, 409, nil)
 }

@@ -71,6 +71,8 @@ var workspaceActions = map[string]identitydomain.Action{
 	"GetSEOProfile":        identitydomain.ActionView,
 	"ListOpportunities":    identitydomain.ActionView,
 	"SaveSEOProfile":       identitydomain.ActionManage,
+	"GetWalletSettings":    identitydomain.ActionManage,
+	"SaveWalletSettings":   identitydomain.ActionManage,
 	"GetOpenSEOStatus":     identitydomain.ActionManage,
 	"ImportOpportunities":  identitydomain.ActionEdit,
 	"RefreshOpportunities": identitydomain.ActionEdit,
