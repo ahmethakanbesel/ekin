@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -15,7 +17,18 @@ import (
 const (
 	ToolKeywordOverview = "dataforseo#labs/keyword-overview"
 	ToolGoogleOrganic   = "dataforseo.google.serp.organic"
+	ToolChatGPTSearch   = "dataforseo#ai/chatgpt-search"
+	ToolGeminiSearch    = "dataforseo#ai/gemini-search"
 )
+
+// Engines maps the model ids a visibility check can list to the o11 tool that
+// answers them. They share the provider/model shape of OpenRouter ids.
+var Engines = map[string]string{
+	"o11/chatgpt-search": ToolChatGPTSearch,
+	"o11/gemini-search":  ToolGeminiSearch,
+}
+
+const maxPromptRunes = 2000
 
 // Ceilings in micro-dollars: the catalog price with headroom for o11's fee.
 const (
@@ -24,6 +37,8 @@ const (
 	KeywordOverviewPerKeyword int64 = 126
 	// OrganicCeiling is $0.002 per call plus the 5% wallet fee, rounded up.
 	OrganicCeiling int64 = 2_200
+	// SearchCeiling covers an AI search answer, billed $0.0042 when captured.
+	SearchCeiling int64 = 6_000
 )
 
 const (
@@ -215,4 +230,84 @@ func ParseOrganic(raw json.RawMessage) ([]Result, error) {
 		}
 	}
 	return out, nil
+}
+
+// SearchParams builds an AI search call: what ChatGPT or Gemini answers a
+// signed-out person asking prompt in a market. ChatGPT is made to search the web.
+func SearchParams(tool, prompt string, m Market) (map[string]any, int64, error) {
+	if tool != ToolChatGPTSearch && tool != ToolGeminiSearch {
+		return nil, 0, fmt.Errorf("dataforseo: %q is not an AI search tool", tool)
+	}
+	prompt = strings.TrimSpace(prompt)
+	if prompt == "" || utf8.RuneCountInString(prompt) > maxPromptRunes {
+		return nil, 0, fmt.Errorf("dataforseo: a prompt is 1 to %d characters", maxPromptRunes)
+	}
+	if err := m.check(); err != nil {
+		return nil, 0, err
+	}
+	p := map[string]any{"keyword": prompt, "location_code": m.LocationCode, "language_code": m.LanguageCode}
+	if tool == ToolChatGPTSearch {
+		p["force_web_search"] = true
+	}
+	return p, SearchCeiling, nil
+}
+
+// Answer is an engine's reply.
+type Answer struct {
+	Model     string
+	Text      string
+	Citations []string // sources the answer cites, cleaned, each once
+}
+
+var markdownImage = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+
+// ParseAnswer reads an AI search result. Images are dropped from the text, and
+// tracking parameters and text fragments from the cited links.
+func ParseAnswer(raw json.RawMessage) (Answer, error) {
+	rs, err := results(raw)
+	if err != nil {
+		return Answer{}, err
+	}
+	for _, r := range rs {
+		var res struct {
+			Model    string `json:"model"`
+			Markdown string `json:"markdown"`
+			Sources  []struct {
+				URL string `json:"url"`
+			} `json:"sources"`
+		}
+		if json.Unmarshal(r, &res) != nil {
+			continue
+		}
+		text := strings.TrimSpace(markdownImage.ReplaceAllString(res.Markdown, ""))
+		if text == "" {
+			continue
+		}
+		a := Answer{Model: res.Model, Text: text}
+		seen := map[string]bool{}
+		for _, src := range res.Sources {
+			if u := cleanURL(src.URL); u != "" && !seen[u] {
+				seen[u] = true
+				a.Citations = append(a.Citations, u)
+			}
+		}
+		return a, nil
+	}
+	return Answer{}, errors.New("dataforseo: the engine gave no answer")
+}
+
+func cleanURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	u.Fragment = ""
+	q := u.Query()
+	for k := range q {
+		if strings.HasPrefix(k, "utm_") {
+			q.Del(k)
+		}
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
 }

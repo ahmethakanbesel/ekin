@@ -117,3 +117,56 @@ func TestLiveShapes(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestSearchParams(t *testing.T) {
+	tr := Market{LocationCode: 2792, LanguageCode: "tr"}
+	p, c, err := SearchParams(ToolChatGPTSearch, " en iyi randevu programı? ", tr)
+	if err != nil || p["keyword"] != "en iyi randevu programı?" || p["force_web_search"] != true || c != SearchCeiling {
+		t.Fatal(p, c, err)
+	}
+	if p, _, _ = SearchParams(ToolGeminiSearch, "x", tr); p["force_web_search"] != nil {
+		t.Fatal("Gemini takes no web search flag", p)
+	}
+	for name, tc := range map[string]struct {
+		tool, prompt string
+		m            Market
+	}{
+		"other tool":   {ToolGoogleOrganic, "x", tr},
+		"empty prompt": {ToolGeminiSearch, "  ", tr},
+		"long prompt":  {ToolGeminiSearch, strings.Repeat("ş", 2001), tr},
+		"no market":    {ToolGeminiSearch, "x", Market{}},
+	} {
+		if _, _, err := SearchParams(tc.tool, tc.prompt, tc.m); err == nil {
+			t.Fatal(name, "accepted")
+		}
+	}
+}
+
+func TestParseAnswer(t *testing.T) {
+	for _, tc := range []struct{ file, model string }{{"search_chatgpt.json", "gpt-6"}, {"search_gemini.json", "3.5 Flash-Lite"}} {
+		t.Run(tc.file, func(t *testing.T) {
+			raw, err := os.ReadFile("testdata/" + tc.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := ParseAnswer(raw)
+			if err != nil || a.Model != tc.model || a.Text == "" || len(a.Citations) == 0 || strings.Contains(a.Text, "![") {
+				t.Fatalf("%+v %v", a, err)
+			}
+			for _, c := range a.Citations {
+				if strings.Contains(c, "utm_") || strings.Contains(c, "#") || !strings.HasPrefix(c, "http") {
+					t.Fatal("uncleaned citation", c)
+				}
+			}
+		})
+	}
+	a, err := ParseAnswer(json.RawMessage(`[{"markdown":"A ![x](http://i/1.png) b","sources":[{"url":"https://a.com/p?utm_source=chatgpt.com&id=2#:~:text=x"},{"url":"https://a.com/p?id=2"},{"url":"javascript:alert(1)"},{"url":""}]}]`))
+	if err != nil || a.Text != "A  b" || len(a.Citations) != 1 || a.Citations[0] != "https://a.com/p?id=2" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	for _, raw := range []string{`[{"markdown":"  "}]`, `[]`, `null`} {
+		if _, err := ParseAnswer(json.RawMessage(raw)); err == nil {
+			t.Fatalf("%s accepted", raw)
+		}
+	}
+}
