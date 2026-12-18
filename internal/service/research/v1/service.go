@@ -59,31 +59,75 @@ func (s *Service) run(ctx context.Context, tool string, params map[string]any, c
 	if err != nil {
 		return nil, err
 	}
+	raw, _, err := s.execute(ctx, request, tool, params, ceiling)
+	return raw, err
+}
+
+// execute makes the call for request, or resumes it if request was already
+// reserved. It returns the result and what o11 billed in micro-USD.
+func (s *Service) execute(ctx context.Context, request uuid.UUID, tool string, params map[string]any, ceiling int64) (json.RawMessage, int64, error) {
 	r, err := s.gw.Submit(ctx, request, tool, params, ceiling)
 	if errors.Is(err, usage.ErrConflict) {
 		r, err = s.gw.Poll(ctx, request, "")
 		if errors.Is(err, usage.ErrConflict) {
-			return nil, ErrInDoubt
+			return nil, 0, ErrInDoubt
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	for range maxPolls {
 		switch r.State {
 		case "succeeded":
-			return r.Result, nil
+			return r.Result, billed(r), nil
 		case "failed", "cancelled":
-			return nil, fmt.Errorf("research: provider call %s", r.State)
+			return nil, billed(r), fmt.Errorf("research: provider call %s", r.State)
 		}
 		if r, err = s.gw.Poll(ctx, request, r.ID); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	if r.State == "succeeded" {
-		return r.Result, nil
+		return r.Result, billed(r), nil
 	}
-	return nil, ErrPending
+	return nil, 0, ErrPending
+}
+
+func billed(r o11.Receipt) int64 {
+	if r.Billed == nil {
+		return 0
+	}
+	return *r.Billed
+}
+
+// Answer is what an AI engine said, with what the call cost in US dollars.
+type Answer struct {
+	Text      string
+	Citations []string
+	Cost      float64
+}
+
+// Search asks an engine from dataforseo.Engines one question. request must stay
+// the same for the same question, for example the run, prompt and engine, so a
+// retry resumes the paid call instead of issuing another.
+func (s *Service) Search(ctx context.Context, request uuid.UUID, engine, prompt string, m dataforseo.Market) (Answer, error) {
+	tool, ok := dataforseo.Engines[engine]
+	if !ok {
+		return Answer{}, fmt.Errorf("research: %q is not an AI search engine", engine)
+	}
+	params, ceiling, err := dataforseo.SearchParams(tool, prompt, m)
+	if err != nil {
+		return Answer{}, err
+	}
+	raw, micros, err := s.execute(ctx, request, tool, params, ceiling)
+	if err != nil {
+		return Answer{}, err
+	}
+	a, err := dataforseo.ParseAnswer(raw)
+	if err != nil {
+		return Answer{}, err
+	}
+	return Answer{Text: a.Text, Citations: a.Citations, Cost: float64(micros) / 1e6}, nil
 }
 
 // KeywordOverview returns metrics for the keywords the provider knows. Unknown

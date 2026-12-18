@@ -104,3 +104,37 @@ func TestRequestIDPeriod(t *testing.T) {
 		t.Fatal(a, b, c, d)
 	}
 }
+
+const answer = `[{"model":"gpt-6","markdown":"Try Acme. ![i](http://x/1.png)","sources":[{"url":"https://acme.com/?utm_source=chatgpt.com"}]}]`
+
+func TestSearch(t *testing.T) {
+	cost := int64(4200)
+	done := o11.Receipt{ID: "i", State: "succeeded", Billed: &cost, Result: json.RawMessage(answer)}
+	pending := o11.Receipt{ID: "i", State: "executing"}
+	request := uuid.New()
+	s := NewService(&fake{seen: map[uuid.UUID]bool{}, submit: pending, polls: []o11.Receipt{pending, done}})
+	got, err := s.Search(t.Context(), request, "o11/chatgpt-search", "en iyi program?", tr)
+	if err != nil || got.Text != "Try Acme." || len(got.Citations) != 1 || got.Citations[0] != "https://acme.com/" || got.Cost != 0.0042 {
+		t.Fatalf("%+v %v", got, err)
+	}
+
+	// A pending answer is resumed by the same request ID, never paid for twice.
+	f := &fake{seen: map[uuid.UUID]bool{}, submit: pending, polls: []o11.Receipt{pending}}
+	s = NewService(f)
+	if _, err := s.Search(t.Context(), request, "o11/gemini-search", "q", tr); !errors.Is(err, ErrPending) {
+		t.Fatal(err)
+	}
+	f.polls = []o11.Receipt{done}
+	if got, err = s.Search(t.Context(), request, "o11/gemini-search", "q", tr); err != nil || got.Text == "" || f.submits != 1 {
+		t.Fatalf("%+v %v submits=%d", got, err, f.submits)
+	}
+
+	for name, engine := range map[string]string{"unknown engine": "openai/gpt-4o", "empty": ""} {
+		if _, err := s.Search(t.Context(), request, engine, "q", tr); err == nil {
+			t.Fatal(name, "accepted")
+		}
+	}
+	if _, err := s.Search(t.Context(), uuid.New(), "o11/gemini-search", " ", tr); err == nil {
+		t.Fatal("empty prompt accepted")
+	}
+}
