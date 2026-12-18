@@ -6,6 +6,7 @@ package story
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -344,4 +345,41 @@ func trigrams(s string) map[string]bool {
 // SearchText is what the duplicate index stores for a story.
 func (s *Story) SearchText() string {
 	return Fingerprint(s.idea.Title + " " + s.idea.Angle)
+}
+
+// LivePage is a site page a story put live, and when.
+type LivePage struct {
+	URL string
+	At  time.Time
+}
+
+// LivePages are the site pages the story put live: a published article's
+// address, and the pages a published change set out to fix. Video and
+// non-web addresses do not count; each address appears once, in order.
+func (s *Story) LivePages() []LivePage {
+	var out []LivePage
+	seen := map[string]bool{}
+	add := func(u string, at time.Time) {
+		if seen[u] || (!strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://")) {
+			return
+		}
+		seen[u] = true
+		out = append(out, LivePage{URL: u, At: at})
+	}
+	for _, d := range s.deliverables {
+		pub := d.Publication()
+		if d.Status() != StatusPublished || pub == nil {
+			continue
+		}
+		switch {
+		case d.IsChange():
+			for _, f := range s.brief.Findings {
+				add(f.URL, pub.At)
+			}
+		case !d.IsVideo():
+			add(pub.URL, pub.At)
+		}
+	}
+	slices.SortFunc(out, func(a, b LivePage) int { return strings.Compare(a.URL, b.URL) })
+	return out
 }

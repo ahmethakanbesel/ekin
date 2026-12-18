@@ -714,3 +714,38 @@ func TestChangeLifecycle(t *testing.T) {
 		t.Fatalf("too many findings: %v", err)
 	}
 }
+
+func TestLivePages(t *testing.T) {
+	tests := []struct {
+		name    string
+		publish *story.Publication // nil leaves the article unpublished
+		want    []string
+	}{
+		{name: "nothing live yet"},
+		{name: "a published article", publish: &story.Publication{URL: "https://example.com/blog/x/", ExternalID: "x"}, want: []string{"https://example.com/blog/x/"}},
+		{name: "a non-web address is not a page", publish: &story.Publication{URL: "youtube:abc", ExternalID: "abc"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, article := readyArticle(t)
+			if tt.publish != nil {
+				if err := s.StartPublishing(article.ID(), id.New(), now); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Published(article.ID(), *tt.publish, now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got []string
+			for _, p := range s.LivePages() {
+				got = append(got, p.URL)
+				if !p.At.Equal(now) {
+					t.Fatalf("%s went live at %v, want %v", p.URL, p.At, now)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("LivePages() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

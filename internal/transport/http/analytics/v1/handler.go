@@ -5,8 +5,6 @@ package handler
 import (
 	"context"
 	"net/url"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -169,33 +167,12 @@ func (h *Handler) GetStorySearch(ctx context.Context, req gen.GetStorySearchRequ
 	return out, nil
 }
 
-// livePages are the site pages a story put live: a published article's
-// address, and the pages a published change set out to fix.
+// livePages are the site pages a story put live, as Search Console needs them.
 func livePages(st *storydomain.Story) []analyticssvc.Published {
 	var out []analyticssvc.Published
-	seen := map[string]bool{}
-	add := func(u string, at time.Time) {
-		if seen[u] || (!strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://")) {
-			return
-		}
-		seen[u] = true
-		out = append(out, analyticssvc.Published{URL: u, At: at})
+	for _, p := range st.LivePages() {
+		out = append(out, analyticssvc.Published{URL: p.URL, At: p.At})
 	}
-	for _, d := range st.Deliverables() {
-		pub := d.Publication()
-		if d.Status() != storydomain.StatusPublished || pub == nil {
-			continue
-		}
-		switch {
-		case d.IsChange():
-			for _, f := range st.Brief().Findings {
-				add(f.URL, pub.At)
-			}
-		case !d.IsVideo():
-			add(pub.URL, pub.At)
-		}
-	}
-	slices.SortFunc(out, func(a, b analyticssvc.Published) int { return strings.Compare(a.URL, b.URL) })
 	return out
 }
 
