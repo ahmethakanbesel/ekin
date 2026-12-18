@@ -3,6 +3,8 @@ package usage
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"sync"
 	"time"
 
@@ -13,6 +15,8 @@ import (
 )
 
 type Repository interface {
+	Bind(ctx context.Context, ws, request uuid.UUID, invocation string) error
+	Invocation(ctx context.Context, ws, request uuid.UUID) (string, error)
 	Reserve(context.Context, uuid.UUID, usage.Reservation) error
 	Settle(ctx context.Context, ws, request uuid.UUID, billed int64) error
 	Totals(context.Context, uuid.UUID, time.Time) (usage.Totals, error)
@@ -81,9 +85,10 @@ func (r *SQLite) Totals(ctx context.Context, ws uuid.UUID, at time.Time) (usage.
 }
 
 type entry struct {
-	hold    usage.Reservation
-	settled bool
-	billed  int64
+	invocation string
+	hold       usage.Reservation
+	settled    bool
+	billed     int64
 }
 type InMemory struct {
 	mu   sync.Mutex
@@ -143,4 +148,52 @@ func (r *InMemory) totals(ws uuid.UUID, at time.Time) usage.Totals {
 		}
 	}
 	return t
+}
+
+func (r *SQLite) Bind(ctx context.Context, ws, request uuid.UUID, invocation string) error {
+	if invocation == "" {
+		return usage.ErrInvalid
+	}
+	res, err := r.q.W(ctx).ExecContext(ctx, `UPDATE usage_reservations SET invocation_id=?
+ WHERE workspace_id=? AND request_id=? AND (invocation_id IS NULL OR invocation_id=?)`, invocation, ws.String(), request.String(), invocation)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return usage.ErrConflict
+	}
+	return err
+}
+func (r *SQLite) Invocation(ctx context.Context, ws, request uuid.UUID) (string, error) {
+	var v string
+	err := r.q.R(ctx).QueryRowContext(ctx, `SELECT invocation_id FROM usage_reservations
+ WHERE workspace_id=? AND request_id=? AND invocation_id IS NOT NULL`, ws.String(), request.String()).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", usage.ErrConflict
+	}
+	return v, err
+}
+func (r *InMemory) Bind(_ context.Context, ws, request uuid.UUID, invocation string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if invocation == "" {
+		return usage.ErrInvalid
+	}
+	e, ok := r.rows[ws][request]
+	if !ok || (e.invocation != "" && e.invocation != invocation) {
+		return usage.ErrConflict
+	}
+	e.invocation = invocation
+	r.rows[ws][request] = e
+	return nil
+}
+func (r *InMemory) Invocation(_ context.Context, ws, request uuid.UUID) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v := r.rows[ws][request].invocation
+	if v == "" {
+		return "", usage.ErrConflict
+	}
+	return v, nil
 }

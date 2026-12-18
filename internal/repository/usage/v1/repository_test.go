@@ -44,6 +44,14 @@ func TestReservations(t *testing.T) {
 			h, err := usage.New(id.New(), "search", 60, 100, at)
 			check(err, nil)
 			check(r.Reserve(ctx, ws, h), nil)
+			check(r.Bind(ctx, ws, h.ID(), "call-1"), nil)
+			check(r.Bind(ctx, ws, h.ID(), "call-1"), nil)
+			check(r.Bind(ctx, ws, h.ID(), "call-2"), usage.ErrConflict)
+			if v, err := r.Invocation(ctx, ws, h.ID()); err != nil || v != "call-1" {
+				t.Fatal(v, err)
+			}
+			_, err = r.Invocation(ctx, other, h.ID())
+			check(err, usage.ErrConflict)
 			check(r.Reserve(ctx, ws, h), usage.ErrConflict)
 			check(r.Settle(ctx, other, h.ID(), 1), usage.ErrConflict)
 			check(r.Settle(ctx, ws, h.ID(), 61), usage.ErrConflict)

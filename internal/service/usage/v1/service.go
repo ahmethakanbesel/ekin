@@ -34,7 +34,7 @@ func NewService(ledger repo.Repository, workspace uuid.UUID, wallet Wallet, mont
 }
 
 // Submit never reissues an existing request, including after an ambiguous
-// network failure. Keep the receipt ID in the calling job for subsequent polls.
+// network failure. The ledger binds the receipt ID before settlement.
 func (s *Service) Submit(ctx context.Context, request uuid.UUID, tool string, params map[string]any, ceiling int64) (o11.Receipt, error) {
 	if s.wallet == nil {
 		return o11.Receipt{}, errors.New("usage: wallet not connected")
@@ -50,6 +50,12 @@ func (s *Service) Submit(ctx context.Context, request uuid.UUID, tool string, pa
 	if err != nil {
 		return r, err
 	}
+	if r.Key != "" && r.Key != s.key(request) {
+		return o11.Receipt{}, usage.ErrConflict
+	}
+	if err := s.ledger.Bind(ctx, s.workspace, request, r.ID); err != nil {
+		return r, err
+	}
 	return r, s.record(ctx, request, r)
 }
 
@@ -60,20 +66,24 @@ func (s *Service) Poll(ctx context.Context, request uuid.UUID, invocation string
 	if s.wallet == nil {
 		return o11.Receipt{}, errors.New("usage: wallet not connected")
 	}
-	r, err := s.wallet.Poll(ctx, invocation)
+	saved, err := s.ledger.Invocation(ctx, s.workspace, request)
+	if err != nil {
+		return o11.Receipt{}, err
+	}
+	if invocation != "" && invocation != saved {
+		return o11.Receipt{}, usage.ErrConflict
+	}
+	r, err := s.wallet.Poll(ctx, saved)
 	if err != nil {
 		return r, err
 	}
-	if r.Key != s.key(request) {
+	if r.ID != saved || (r.Key != "" && r.Key != s.key(request)) {
 		return o11.Receipt{}, usage.ErrConflict
 	}
 	return r, s.record(ctx, request, r)
 }
 
 func (s *Service) record(ctx context.Context, request uuid.UUID, r o11.Receipt) error {
-	if r.Key != "" && r.Key != s.key(request) {
-		return usage.ErrConflict
-	}
 	switch r.State {
 	case "succeeded", "failed", "cancelled":
 		if r.Billed == nil {

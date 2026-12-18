@@ -56,10 +56,15 @@ func TestPaidCall(t *testing.T) {
 				amount := int64(30)
 				w.receipt.State = state
 				w.receipt.Billed = &amount
+				w.receipt.Key = "" // get_invocation need not repeat the submission key
 				if _, err = s.Poll(ctx, id.New(), r.ID); !errors.Is(err, usage.ErrConflict) {
 					t.Fatal(err)
 				}
-				if _, err = s.Poll(ctx, request, r.ID); err != nil {
+				if _, err = s.Poll(ctx, request, "unrelated"); !errors.Is(err, usage.ErrConflict) {
+					t.Fatal(err)
+				}
+				s = NewService(ledger, ws, w, 100)
+				if _, err = s.Poll(ctx, request, ""); err != nil {
 					t.Fatal(err)
 				}
 				if state == "succeeded" || state == "failed" || state == "cancelled" {
