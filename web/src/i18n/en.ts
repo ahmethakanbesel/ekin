@@ -1918,6 +1918,12 @@ export const en = {
     pages: "Pages",
     page: "Page",
     noRows: "Nothing yet",
+    storyTitle: "Conversions",
+    storyBody: (days: number) => `PostHog: the page's 28 days before it went live, against the ${days} ${days === 1 ? "day" : "days"} since (per day).`,
+    storyFresh: "PostHog: the page's 28 days before it went live. The days since arrive with the next daily syncs.",
+    perDay: (n: number) => `${n.toFixed(1)}/day`,
+    before: "Before",
+    since: "Since",
     rate: (n: number, pct: string) => `${n} (${pct})`,
     names: {
       chatgpt: "ChatGPT", perplexity: "Perplexity", gemini: "Gemini", claude: "Claude", copilot: "Copilot", grok: "Grok",

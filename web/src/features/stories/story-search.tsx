@@ -102,7 +102,7 @@ function perDay(n: number, totals: SearchTotals): number {
 }
 
 /** True when a beats b clearly, false when it is clearly worse, undefined when about even. */
-function compare(a: number, b: number): boolean | undefined {
+export function compare(a: number, b: number): boolean | undefined {
   if (!b && !a) return undefined
   if (!b) return true
   const r = (a - b) / b

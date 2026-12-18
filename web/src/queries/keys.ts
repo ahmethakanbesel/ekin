@@ -30,6 +30,7 @@ export const keys = {
   storySearch: (workspaceId: string, storyId: string) => ["workspaces", workspaceId, "search", "story", storyId] as const,
   postHog: (workspaceId: string) => ["workspaces", workspaceId, "posthog"] as const,
   conversions: (workspaceId: string, days: number) => ["workspaces", workspaceId, "conversions", days] as const,
+  storyConversions: (workspaceId: string, storyId: string) => ["workspaces", workspaceId, "conversions", "story", storyId] as const,
   seoProfile: (workspaceId: string) => ["workspaces", workspaceId, "seo"] as const,
   wallet: (workspaceId: string) => ["workspaces", workspaceId, "seo", "o11"] as const,
   openSeo: (workspaceId: string) => ["workspaces", workspaceId, "seo", "openseo"] as const,

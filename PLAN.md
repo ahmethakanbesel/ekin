@@ -403,7 +403,11 @@ the key is write-only and never returned); everyone reads the figures in Site â€
 conversion rate per goal, and the top pages. The project key that starts with `phc_` only
 sends events; reading needs a personal API key with `query:read`.
 
-Not yet: per-article figures on a story, and the digest line. The statements have run against
+A published story also shows, under its Search figures, each live page's views and goal
+events over the 28 days before it went live against the days since, per day
+(`GET /workspaces/{id}/stories/{storyId}/conversions`); the block is absent without PostHog.
+
+Not yet: the digest line. The statements have run against
 a live PostHog Cloud project: session-entry attribution is accepted, PostHog reports a missing
 referrer as `$direct`, and queries made with a personal API key may not use OFFSET, so a
 result that reaches the row cap is re-read in halves by day.

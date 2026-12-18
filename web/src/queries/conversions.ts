@@ -31,6 +31,18 @@ export const conversionOverviewQuery = (workspaceId: string, days: number) =>
       ),
   })
 
+export const storyConversionsQuery = (workspaceId: string, storyId: string) =>
+  queryOptions({
+    queryKey: keys.storyConversions(workspaceId, storyId),
+    queryFn: ({ signal }) =>
+      call(
+        api.GET("/workspaces/{workspaceId}/stories/{storyId}/conversions", {
+          params: { path: { workspaceId, storyId } },
+          signal,
+        })
+      ),
+  })
+
 function useRefresh(workspaceId: string) {
   const qc = useQueryClient()
   return () => {
