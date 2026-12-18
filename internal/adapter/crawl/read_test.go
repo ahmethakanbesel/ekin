@@ -3,6 +3,7 @@ package crawl_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -112,7 +113,11 @@ func TestReadCutsLongText(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte("<html><body>" + strings.Repeat("<p>"+strings.Repeat("çok ", 50)+"</p>", 100) + "</body></html>"))
+		var b strings.Builder
+		for i := range 100 {
+			fmt.Fprintf(&b, "<p>%s %d</p>", strings.Repeat("çok ", 49), i)
+		}
+		_, _ = w.Write([]byte("<html><body>" + b.String() + "</body></html>"))
 	}))
 	defer srv.Close()
 	doc, err := crawl.New(true).Read(context.Background(), srv.URL+"/")
@@ -149,5 +154,64 @@ func TestProbe(t *testing.T) {
 	}
 	if _, err := crawl.New(true).Probe(context.Background(), "ftp://x/y"); err == nil {
 		t.Fatal("a non-web address was probed")
+	}
+}
+
+func TestReadKeepsTheContentOnly(t *testing.T) {
+	const prose = "Ruminasyon, zihinde tekrar eden olumsuz düşüncelerin döngüsüdür ve kişiyi yorar."
+	tests := []struct {
+		name    string
+		body    string
+		want    []string
+		wantNot []string
+		words   int
+	}{
+		{name: "main content only", body: `<body><div class="menu"><ul><li>Oyunlar</li><li>Programlar</li></ul></div>
+			<ul><li>Ara</li><li>Üye Girişi</li></ul>
+			<main><h1>Ruminasyon</h1><p>` + prose + `</p><ul><li>Uykusuzluk</li></ul></main>
+			<div class="cookie-bar"><p>Çerezleri kabul edin ve devam edin lütfen.</p></div></body>`,
+			want: []string{prose, "Uykusuzluk"}, wantNot: []string{"Oyunlar", "Üye Girişi", "Çerezleri"}, words: 11},
+		{name: "article chosen by size", body: `<body><article><p>Kısa bir not buraya yazıldı ama.</p></article>
+			<article><p>` + prose + `</p></article></body>`,
+			want: []string{prose}, wantNot: []string{"Kısa bir not"}, words: 10},
+		{name: "no main: short lines, noise classes and link lists are dropped", body: `<body>
+			<ul><li>Ara</li><li>Blog</li><li>Üye Girişi</li></ul>
+			<div class="cookie-notice"><p>Bu site çerez kullanır, devam ederek kabul edersiniz.</p></div>
+			<div role="dialog"><p>Bültenimize abone olun ve fırsatları kaçırmayın hemen.</p></div>
+			<p aria-hidden="true">Gizli bir metin burada duruyor aslında bak.</p>
+			<ul><li><a href="/a">Birinci bağlantı metni burada</a></li></ul>
+			<p>` + prose + `</p><div class="page-with-sidebar"><p>Sayfanın içinde yer alan gerçek bir paragraf burada.</p></div></body>`,
+			want: []string{prose, "gerçek bir paragraf"}, wantNot: []string{"Üye Girişi", "çerez", "Bülten", "Gizli", "bağlantı"}, words: 18},
+		{name: "a repeated line is kept once", body: `<body><p>` + prose + `</p><p>` + prose + `</p></body>`, want: []string{prose}, words: 10},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html")
+				_, _ = w.Write([]byte("<html><head><title>T</title></head>" + tt.body + "</html>"))
+			}))
+			defer srv.Close()
+			doc, err := crawl.New(true).Read(context.Background(), srv.URL+"/")
+			if err != nil || doc.Title != "T" {
+				t.Fatal(doc, err)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(doc.Text, w) {
+					t.Errorf("text lacks %q: %q", w, doc.Text)
+				}
+			}
+			for _, w := range tt.wantNot {
+				if strings.Contains(doc.Text, w) {
+					t.Errorf("text has %q: %q", w, doc.Text)
+				}
+			}
+			if doc.Words != tt.words {
+				t.Errorf("words = %d, want %d (%q)", doc.Words, tt.words, doc.Text)
+			}
+		})
 	}
 }

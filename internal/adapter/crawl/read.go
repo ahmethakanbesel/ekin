@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -85,8 +86,103 @@ func (c *Crawler) Read(ctx context.Context, rawURL string) (Document, error) {
 	return Document{}, fmt.Errorf("crawl: too many redirects from %s", rawURL)
 }
 
-// readable extracts the outline and body text of an HTML page. Navigation,
-// headers, footers, asides, forms and scripts are not content.
+// noiseHints are class and id names of page furniture that sits outside the
+// navigation elements: cookie notices, share bars, comment threads, menus.
+var noiseHints = []string{"cookie", "consent", "gdpr", "banner", "sidebar", "widget", "comment", "share", "social", "breadcrumb", "popup", "modal", "newsletter", "related", "advert", "promo", "menu", "navbar", "toast", "subscribe", "skip"}
+
+// noiseRoles are ARIA landmarks that are not the page's content.
+var noiseRoles = []string{"navigation", "banner", "contentinfo", "complementary", "dialog", "alertdialog", "search", "form"}
+
+// minLoose is the fewest words a line must have when the page marks no main
+// content: a lone "Login" or "Contact" is a menu item, not prose.
+const minLoose = 4
+
+// isNoise reports whether an element is page furniture: hidden, an ARIA
+// landmark other than main content, or named like a cookie notice or sidebar. A
+// class counts when it is a hint or starts with one ("cookie-bar"), so a wrapper
+// such as "page-with-sidebar" does not hide the page.
+func isNoise(n *html.Node) bool {
+	for _, a := range n.Attr {
+		switch a.Key {
+		case "hidden":
+			return true
+		case "aria-hidden":
+			if a.Val == "true" {
+				return true
+			}
+		case "role":
+			if slices.Contains(noiseRoles, strings.ToLower(a.Val)) {
+				return true
+			}
+		case "class", "id":
+			for _, name := range strings.Fields(strings.ToLower(a.Val)) {
+				for _, h := range noiseHints {
+					if name == h || strings.HasPrefix(name, h+"-") || strings.HasPrefix(name, h+"_") {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// mainContent finds the element that holds the page's own content: <main>, a
+// role="main" element, or the <article> with the most text. It returns nil when
+// the page marks none.
+func mainContent(root *html.Node) *html.Node {
+	var main, article *html.Node
+	best := 0
+	var find func(n *html.Node)
+	find = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch {
+			case main == nil && (n.DataAtom == atom.Main || strings.EqualFold(attr(n, "role"), "main")):
+				main = n
+			case n.DataAtom == atom.Article:
+				if l := len(textOf(n)); l > best {
+					article, best = n, l
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil && main == nil; c = c.NextSibling {
+			find(c)
+		}
+	}
+	find(root)
+	if main != nil {
+		return main
+	}
+	return article
+}
+
+// linkShare is the fraction of a node's text that sits inside links.
+func linkShare(n *html.Node) float64 {
+	total, linked := 0, 0
+	var walk func(n *html.Node, inLink bool)
+	walk = func(n *html.Node, inLink bool) {
+		if n.Type == html.TextNode {
+			l := len(strings.TrimSpace(n.Data))
+			total += l
+			if inLink {
+				linked += l
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, inLink || (n.Type == html.ElementNode && n.DataAtom == atom.A))
+		}
+	}
+	walk(n, false)
+	if total == 0 {
+		return 0
+	}
+	return float64(linked) / float64(total)
+}
+
+// readable extracts the outline and body text of an HTML page. It reads the
+// page's marked main content when there is one, else the whole body; either way
+// navigation, headers, footers, asides, forms, scripts, cookie notices and the
+// like are not content, nor are lines made mostly of links.
 func readable(body []byte) Document {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
@@ -96,13 +192,21 @@ func readable(body []byte) Document {
 		doc   Document
 		text  strings.Builder
 		words int
+		seen  = map[string]bool{}
 	)
-	addText := func(s string) {
-		s = collapse(s)
-		if s == "" {
+	scope := mainContent(root)
+	minWords := 1
+	if scope == nil {
+		scope, minWords = root, minLoose
+	}
+	addText := func(n *html.Node) {
+		s := collapse(textOf(n))
+		w := len(strings.Fields(s))
+		if s == "" || w < minWords || seen[s] || linkShare(n) > 0.8 {
 			return
 		}
-		words += len(strings.Fields(s))
+		seen[s] = true
+		words += w
 		if text.Len() < ReadTextMax {
 			if text.Len() > 0 {
 				text.WriteByte('\n')
@@ -110,8 +214,9 @@ func readable(body []byte) Document {
 			text.WriteString(s)
 		}
 	}
-	var walk func(n *html.Node, skip bool)
-	walk = func(n *html.Node, skip bool) {
+	// The title and description are read from the whole document, the body from scope.
+	var meta func(n *html.Node)
+	meta = func(n *html.Node) {
 		if n.Type == html.ElementNode {
 			switch n.DataAtom {
 			case atom.Title:
@@ -123,26 +228,39 @@ func readable(body []byte) Document {
 				if strings.EqualFold(attr(n, "name"), "description") && doc.Description == "" {
 					doc.Description = collapse(attr(n, "content"))
 				}
-			case atom.Script, atom.Style, atom.Noscript, atom.Template, atom.Svg, atom.Iframe, atom.Head:
-				if n.DataAtom == atom.Head {
-					for c := n.FirstChild; c != nil; c = c.NextSibling {
-						walk(c, skip)
-					}
-				}
+			case atom.Body:
 				return
-			case atom.Nav, atom.Header, atom.Footer, atom.Aside, atom.Form, atom.Button, atom.Select:
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			meta(c)
+		}
+	}
+	meta(root)
+	var walk func(n *html.Node, skip bool)
+	walk = func(n *html.Node, skip bool) {
+		if n.Type == html.ElementNode {
+			switch n.DataAtom {
+			case atom.Title, atom.Script, atom.Style, atom.Noscript, atom.Template, atom.Svg, atom.Iframe:
+				return
+			case atom.Head:
+				return
+			case atom.Nav, atom.Header, atom.Footer, atom.Aside, atom.Form, atom.Button, atom.Select, atom.Dialog:
 				skip = true
 			case atom.H1, atom.H2, atom.H3:
-				if !skip && len(doc.Headings) < maxHeadings {
+				if !skip && !isNoise(n) && len(doc.Headings) < maxHeadings {
 					if t := collapse(textOf(n)); t != "" {
 						doc.Headings = append(doc.Headings, Heading{Level: int(n.Data[1] - '0'), Text: t})
 					}
 				}
 				return
 			case atom.P, atom.Li, atom.Blockquote, atom.Td:
-				if !skip {
-					addText(textOf(n))
+				if !skip && !isNoise(n) {
+					addText(n)
 				}
+				return
+			}
+			if n != scope && n.DataAtom != atom.Html && n.DataAtom != atom.Body && isNoise(n) {
 				return
 			}
 		}
@@ -150,7 +268,7 @@ func readable(body []byte) Document {
 			walk(c, skip)
 		}
 	}
-	walk(root, false)
+	walk(scope, false)
 	doc.Words, doc.Text = words, text.String()
 	if len(doc.Text) > ReadTextMax {
 		doc.Text = strings.ToValidUTF8(doc.Text[:ReadTextMax], "")

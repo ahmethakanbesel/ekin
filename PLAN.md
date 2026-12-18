@@ -393,7 +393,9 @@ what the site already says. When an SEO-sourced story's lead article is prepared
 - **What they say.** The first three are fetched directly (not through o11, so free),
   as EkinBot and within their robots.txt, through the crawler's client, which refuses
   internal addresses and follows at most three redirects. `sources/ranking-pages.md`
-  holds each page's opening text (about 6 KB). A page that cannot be read is left out.
+  holds each page's opening text (about 6 KB), taken from the page's `<main>` or largest
+  `<article>` when it has one, else from the body without short menu-like lines, link lists,
+  cookie, share, comment and sidebar blocks, hidden elements and repeated lines. A page that cannot be read is left out.
 - **What the site already covers.** The latest crawl's pages whose title and address
   hold the keyword's longest word and whose title, heading, description and address
   together hold every word (folded, by containment, so an inflected form matches) are
