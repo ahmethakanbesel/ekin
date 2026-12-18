@@ -583,3 +583,85 @@ func (s *Service) Pages(ctx context.Context, ws uuid.UUID, pages []string, days 
 	}
 	return conversiondomain.Summarize(totals, c.Goals()), nil
 }
+
+// CompareWindow is how many days before a page went live its figures are
+// measured over (the same window Search Console uses).
+const CompareWindow = 28
+
+// Published is a page that went live at a moment.
+type Published struct {
+	URL string
+	At  time.Time
+}
+
+// PagePerformance is a page's views and goal events before it went live
+// against since. Days say how many days each side covers, so the sides compare
+// per day.
+type PagePerformance struct {
+	URL        string
+	At         time.Time
+	Through    time.Time
+	Goals      []string
+	Before     conversiondomain.Summary
+	After      conversiondomain.Summary
+	BeforeDays int
+	AfterDays  int
+}
+
+// Performance compares each page's CompareWindow days before it went live with
+// the days since, through the last day synced. It returns nothing when PostHog
+// is not connected or has not synced yet. A page's address matches with or
+// without a trailing slash, and a page live since the last synced day has no
+// days to compare yet.
+func (s *Service) Performance(ctx context.Context, ws uuid.UUID, pages []Published) ([]PagePerformance, error) {
+	c, err := s.repo.Connection(ctx, ws)
+	if apperror.Is(err, apperror.NotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	through := c.SyncedThrough()
+	if through.IsZero() || len(pages) == 0 {
+		return nil, nil
+	}
+	through = conversiondomain.Day(through)
+	sum := func(path string, from, to time.Time) (conversiondomain.Summary, error) {
+		if to.Before(from) {
+			return conversiondomain.Summary{Key: path, Goals: map[string]int{}}, nil
+		}
+		totals, err := s.repo.Totals(ctx, ws, conversionrepo.ByPath, []string{path}, from, to)
+		if err != nil {
+			return conversiondomain.Summary{}, err
+		}
+		for _, r := range conversiondomain.Summarize(totals, c.Goals()) {
+			if r.Key == path {
+				return r, nil
+			}
+		}
+		return conversiondomain.Summary{Key: path, Goals: map[string]int{}}, nil
+	}
+	out := make([]PagePerformance, 0, len(pages))
+	for _, p := range pages {
+		path := p.URL
+		if u, err := url.Parse(p.URL); err == nil && u.Path != "" {
+			path = u.Path
+		}
+		path = conversiondomain.NormalizePath(path)
+		at := conversiondomain.Day(p.At)
+		before, err := sum(path, at.AddDate(0, 0, -CompareWindow), at.AddDate(0, 0, -1))
+		if err != nil {
+			return nil, err
+		}
+		after, err := sum(path, at, through)
+		if err != nil {
+			return nil, err
+		}
+		afterDays := int(through.Sub(at).Hours()/24) + 1
+		out = append(out, PagePerformance{
+			URL: p.URL, At: p.At, Through: through, Goals: c.Goals(),
+			Before: before, After: after, BeforeDays: CompareWindow, AfterDays: max(afterDays, 0),
+		})
+	}
+	return out, nil
+}

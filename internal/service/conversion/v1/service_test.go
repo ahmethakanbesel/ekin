@@ -347,3 +347,45 @@ func TestSyncSplitsFullResultsByDay(t *testing.T) {
 		t.Fatalf("expected the window to be split, ran %d statements", len(f.ph.statements))
 	}
 }
+
+func TestPerformanceComparesBeforeAndSince(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.connect(t)
+	if err := f.sync(t); err != nil { // synced through 2026-12-17
+		t.Fatal(err)
+	}
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 15, 30, 0, 0, time.UTC) }
+	tests := []struct {
+		name                       string
+		page                       string
+		at                         time.Time
+		beforeViews, afterViews    int
+		beforeSignups, afterSignup int
+		afterDays                  int
+	}{
+		{name: "live before the traffic", page: "https://www.acme.com/blog/a/", at: day(10), afterViews: 134, afterSignup: 2, afterDays: 8},
+		{name: "live after the traffic", page: "https://www.acme.com/blog/a", at: day(12), beforeViews: 134, beforeSignups: 2, afterDays: 6},
+		{name: "a trailing slash and another page", page: "https://www.acme.com/pricing/", at: day(11), afterViews: 25, afterDays: 7},
+		{name: "live on the last synced day", page: "https://www.acme.com/pricing", at: day(17), beforeViews: 25, afterDays: 1},
+		{name: "live after the last synced day", page: "https://www.acme.com/pricing", at: day(18), beforeViews: 25, afterDays: 0},
+		{name: "a page with no traffic", page: "https://www.acme.com/new", at: day(11), afterDays: 7},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.svc.Performance(ctx, f.ws, []conversionsvc.Published{{URL: tt.page, At: tt.at}})
+			if err != nil || len(got) != 1 {
+				t.Fatalf("%+v %v", got, err)
+			}
+			p := got[0]
+			if p.Before.Views != tt.beforeViews || p.After.Views != tt.afterViews ||
+				p.Before.Conversions("signup") != tt.beforeSignups || p.After.Conversions("signup") != tt.afterSignup ||
+				p.AfterDays != tt.afterDays || p.BeforeDays != conversionsvc.CompareWindow {
+				t.Fatalf("%+v", p)
+			}
+		})
+	}
+	if none, err := f.svc.Performance(ctx, id.New(), []conversionsvc.Published{{URL: "https://www.acme.com/", At: day(10)}}); err != nil || none != nil {
+		t.Fatalf("an unconnected workspace: %+v %v", none, err)
+	}
+}
