@@ -163,9 +163,8 @@ func ParseKeywordOverview(raw json.RawMessage) ([]KeywordMetrics, error) {
 			Difficulty *int `json:"keyword_difficulty"`
 		} `json:"keyword_properties"`
 		Intent struct {
-			Main string `json:"label"`
+			Main string `json:"main_intent"`
 		} `json:"search_intent_info"`
-		IntentMain string `json:"main_intent"`
 	}
 	var out []KeywordMetrics
 	for _, r := range rs {
@@ -179,11 +178,7 @@ func ParseKeywordOverview(raw json.RawMessage) ([]KeywordMetrics, error) {
 			if it.Keyword == "" {
 				continue
 			}
-			intent := it.IntentMain
-			if intent == "" {
-				intent = it.Intent.Main
-			}
-			out = append(out, KeywordMetrics{Keyword: it.Keyword, Volume: it.Info.Volume, Difficulty: it.Props.Difficulty, CPC: it.Info.CPC, Intent: intent})
+			out = append(out, KeywordMetrics{Keyword: it.Keyword, Volume: it.Info.Volume, Difficulty: it.Props.Difficulty, CPC: it.Info.CPC, Intent: it.Intent.Main})
 		}
 	}
 	return out, nil

@@ -1,0 +1,97 @@
+[
+ {
+  "items": [
+   {
+    "keyword": "anksiyete",
+    "keyword_info": {
+     "search_volume": 14800,
+     "cpc": 0.42
+    },
+    "keyword_properties": {
+     "se_type": "google",
+     "core_keyword": null,
+     "detected_language": "tr",
+     "keyword_difficulty": 11,
+     "is_another_language": false,
+     "synonym_clustering_algorithm": null
+    },
+    "search_intent_info": {
+     "se_type": "google",
+     "main_intent": "informational",
+     "foreign_intent": null,
+     "last_updated_time": "2026-04-29 04:27:29 +00:00"
+    }
+   },
+   {
+    "keyword": "online psikolog",
+    "keyword_info": {
+     "search_volume": null,
+     "cpc": null
+    },
+    "keyword_properties": {
+     "se_type": "google",
+     "core_keyword": null,
+     "detected_language": "pl",
+     "keyword_difficulty": 30,
+     "is_another_language": true,
+     "synonym_clustering_algorithm": null
+    },
+    "search_intent_info": {
+     "se_type": "google",
+     "main_intent": "informational",
+     "foreign_intent": null,
+     "last_updated_time": "2026-04-29 18:02:43 +00:00"
+    }
+   },
+   {
+    "keyword": "psikolog",
+    "keyword_info": {
+     "search_volume": null,
+     "cpc": null
+    },
+    "keyword_properties": {
+     "se_type": "google",
+     "core_keyword": null,
+     "detected_language": "eo",
+     "keyword_difficulty": 24,
+     "is_another_language": true,
+     "synonym_clustering_algorithm": null
+    },
+    "search_intent_info": {
+     "se_type": "google",
+     "main_intent": "informational",
+     "foreign_intent": null,
+     "last_updated_time": "2026-04-29 21:24:26 +00:00"
+    }
+   },
+   {
+    "keyword": "randevu programı",
+    "keyword_info": {
+     "search_volume": 390,
+     "cpc": 1.27
+    },
+    "keyword_properties": {
+     "se_type": "google",
+     "core_keyword": null,
+     "detected_language": "tr",
+     "keyword_difficulty": 29,
+     "is_another_language": false,
+     "synonym_clustering_algorithm": null
+    },
+    "search_intent_info": {
+     "se_type": "google",
+     "main_intent": "informational",
+     "foreign_intent": [
+      "navigational",
+      "transactional"
+     ],
+     "last_updated_time": "2026-04-28 22:07:43 +00:00"
+    }
+   }
+  ],
+  "se_type": "google",
+  "items_count": 4,
+  "language_code": "tr",
+  "location_code": 2792
+ }
+]

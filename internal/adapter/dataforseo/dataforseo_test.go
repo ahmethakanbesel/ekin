@@ -2,6 +2,7 @@ package dataforseo
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -79,6 +80,40 @@ func TestParseOrganic(t *testing.T) {
 	raw := `[{"items":[{"type":"featured_snippet","url":"x"},{"type":"organic","rank_group":1,"domain":"a.com","url":"https://a.com/","title":"A","description":"d"},{"type":"organic","rank_group":2,"url":""}]}]`
 	got, err := ParseOrganic(json.RawMessage(raw))
 	if err != nil || len(got) != 1 || got[0].Rank != 1 || got[0].Domain != "a.com" {
+		t.Fatal(got, err)
+	}
+}
+
+// Live responses captured through o11 on 2026-12-18 (trimmed).
+func TestLiveShapes(t *testing.T) {
+	raw, err := os.ReadFile("testdata/keyword_overview.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kw, err := ParseKeywordOverview(raw)
+	if err != nil || len(kw) != 4 {
+		t.Fatal(kw, err)
+	}
+	by := map[string]KeywordMetrics{}
+	for _, k := range kw {
+		by[k.Keyword] = k
+	}
+	if a := by["anksiyete"]; a.Volume == nil || *a.Volume != 14800 || *a.Difficulty != 11 || a.Intent != "informational" {
+		t.Fatal(a)
+	}
+	if p := by["psikolog"]; p.Volume != nil || p.Difficulty == nil {
+		t.Fatal("missing volume must stay unknown", p)
+	}
+	raw, err = os.ReadFile("testdata/organic.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := ParseOrganic(raw)
+	if err != nil || len(res) != 3 || res[0].Rank != 1 || res[0].URL == "" || res[0].Domain == "" {
+		t.Fatal(res, err)
+	}
+	// An empty overview, as returned for an unknown keyword, is no rows and no error.
+	if got, err := ParseKeywordOverview(json.RawMessage(`[{"items":null,"items_count":0}]`)); err != nil || len(got) != 0 {
 		t.Fatal(got, err)
 	}
 }
