@@ -146,6 +146,9 @@ func (h *Handler) GetSearchOverview(ctx context.Context, req gen.GetSearchOvervi
 	cur, prev := totals(o.Current), totals(o.Previous)
 	out.Start, out.End, out.Current, out.Previous = &start, &end, &cur, &prev
 	out.Pages, out.Queries = keys(o.Pages), keys(o.Queries)
+	if ai := o.GenerativeAI; ai != nil {
+		out.GenerativeAi = &gen.SearchAI{Clicks: ai.Clicks, Impressions: ai.Impressions}
+	}
 	return out, nil
 }
 

@@ -94,7 +94,7 @@ func TestSearchConsoleAPI(t *testing.T) {
 	}
 	var o gen.SearchOverview
 	owner.call("GET", base+"/search?days=7", nil, 200, &o)
-	if o.Current == nil || o.Current.Clicks != 35 || o.Previous.Clicks != 35 || len(o.Pages) != 1 || o.Queries[0].Key != "acme pricing" {
+	if o.GenerativeAi == nil || o.GenerativeAi.Clicks != 2 || o.GenerativeAi.Impressions != 10 || o.Current == nil || o.Current.Clicks != 35 || o.Previous.Clicks != 35 || len(o.Pages) != 1 || o.Queries[0].Key != "acme pricing" {
 		t.Fatalf("overview = %+v", o)
 	}
 	var props struct {

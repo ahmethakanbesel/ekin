@@ -3687,12 +3687,22 @@ components:
         key: { type: string, description: The page's URL or the query. }
         totals: { $ref: "#/components/schemas/SearchTotals" }
 
+    SearchAI:
+      description: Google AI feature traffic included in overall search. Omitted without complete coverage.
+      type: object
+      required: [clicks, impressions]
+      properties:
+        clicks: { type: integer }
+        impressions: { type: integer }
+
     SearchOverview:
       type: object
       required: [pages, queries]
       properties:
         start: { type: string, format: date }
         end: { type: string, format: date }
+        generativeAi:
+          $ref: "#/components/schemas/SearchAI"
         current: { $ref: "#/components/schemas/SearchTotals" }
         previous: { $ref: "#/components/schemas/SearchTotals" }
         pages: { type: array, items: { $ref: "#/components/schemas/SearchKey" } }

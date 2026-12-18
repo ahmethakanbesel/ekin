@@ -2446,11 +2446,17 @@ export interface components {
             key: string;
             totals: components["schemas"]["SearchTotals"];
         };
+        /** @description Google AI feature traffic included in overall search. Omitted without complete coverage. */
+        SearchAI: {
+            clicks: number;
+            impressions: number;
+        };
         SearchOverview: {
             /** Format: date */
             start?: string;
             /** Format: date */
             end?: string;
+            generativeAi?: components["schemas"]["SearchAI"];
             current?: components["schemas"]["SearchTotals"];
             previous?: components["schemas"]["SearchTotals"];
             pages: components["schemas"]["SearchKey"][];
