@@ -341,8 +341,9 @@ export const en = {
     title: "AI visibility",
     description:
       "Whether AI assistants name your brand when buyers ask them for advice, which sources they cite, and who they name instead.",
-    notReadyTitle: "Asking models needs an OpenRouter key",
-    notReadyBody: "Set the OpenRouter API key on System › Credentials; each check asks every model through it, billed by OpenRouter.",
+    notReadyTitle: "None of the models can be asked yet",
+    notReadyBody:
+      "Set the OpenRouter API key on System › Credentials for OpenRouter models, billed by OpenRouter, or connect an o11 wallet in Settings › SEO for the o11/ models.",
     tabs: {
       results: "Results",
       prompts: (n: number) => `Prompts · ${n}`,

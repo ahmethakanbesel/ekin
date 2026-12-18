@@ -353,3 +353,56 @@ func TestPaidEngines(t *testing.T) {
 		})
 	}
 }
+
+// A check is ready when any configured model can be asked: OpenRouter models
+// need a key, o11 engines a funded wallet.
+func TestReady(t *testing.T) {
+	tests := []struct {
+		name               string
+		models             []string // nil: no profile yet
+		openRouter, wallet bool
+		want               bool
+	}{
+		{"no profile, key", nil, true, false, true},
+		{"no profile, only a wallet", nil, false, true, false},
+		{"openrouter model, key", []string{"perplexity/sonar"}, true, false, true},
+		{"openrouter model, no key", []string{"perplexity/sonar"}, false, true, false},
+		{"o11 engine, wallet only", []string{"o11/chatgpt-search"}, false, true, true},
+		{"o11 engine, key only", []string{"o11/chatgpt-search"}, true, false, false},
+		{"mixed, wallet only", []string{"perplexity/sonar", "o11/gemini-search"}, false, true, true},
+		{"mixed, neither", []string{"perplexity/sonar", "o11/gemini-search"}, false, false, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			ws := id.New()
+			svc := visibilitysvc.NewService(visibilitysvc.Deps{
+				Repo: visibilityrepo.NewInMemory(), Tx: &db.MemTxManager{}, Jobs: &jobs{},
+				Asker: func(context.Context) visibilitysvc.Asker { return readyAsker(tc.openRouter) },
+				Search: func(context.Context, uuid.UUID) visibilitysvc.Searcher {
+					if !tc.wallet {
+						return nil
+					}
+					return &fakeSearcher{}
+				},
+			})
+			if tc.models != nil {
+				if _, err := svc.SaveSettings(ctx, ws, visibilitydomain.Settings{Brand: visibilitydomain.Brand{Name: "Acme", Domain: "acme.com"},
+					Models: tc.models, MonthlyCap: 10}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			o, err := svc.Overview(ctx, ws)
+			if err != nil || o.Ready != tc.want {
+				t.Fatalf("ready = %v, want %v (%v)", o.Ready, tc.want, err)
+			}
+		})
+	}
+}
+
+type readyAsker bool
+
+func (r readyAsker) Enabled() bool { return bool(r) }
+func (readyAsker) Ask(context.Context, string, string) (openrouter.Answer, error) {
+	return openrouter.Answer{}, errors.New("not asked")
+}

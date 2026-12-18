@@ -147,7 +147,9 @@ type Overview struct {
 	Prompts   []visibilitydomain.Prompt
 	Runs      []visibilitydomain.Run // newest first
 	Estimate  Estimate
-	// Ready reports whether the server can ask models (an OpenRouter key).
+	// Ready reports whether at least one of the configured models can be
+	// asked: an OpenRouter key for its models, a funded o11 wallet for the
+	// o11/ engines.
 	Ready bool
 }
 
@@ -159,7 +161,7 @@ type Estimate struct {
 
 // Overview returns the workspace's checks.
 func (s *Service) Overview(ctx context.Context, ws uuid.UUID) (Overview, error) {
-	o := Overview{Ready: s.asker(ctx).Enabled()}
+	var o Overview
 	p, err := s.repo.Profile(ctx, ws)
 	switch {
 	case apperror.Is(err, apperror.NotFound):
@@ -176,7 +178,28 @@ func (s *Service) Overview(ctx context.Context, ws uuid.UUID) (Overview, error) 
 		return o, err
 	}
 	o.Estimate, err = s.estimate(ctx, ws, o.Profile, o.Prompts)
+	o.Ready = s.ready(ctx, ws, o.Profile)
 	return o, err
+}
+
+// ready reports whether any model of the profile (the defaults, before there is
+// one) has what it needs to be asked.
+func (s *Service) ready(ctx context.Context, ws uuid.UUID, p *visibilitydomain.Profile) bool {
+	openRouter := s.asker(ctx).Enabled()
+	if p == nil {
+		return openRouter
+	}
+	wallet := func() bool { return s.search != nil && s.search(ctx, ws) != nil }
+	for _, m := range p.Settings().Models {
+		if _, paid := dataforseo.Engines[m]; paid {
+			if wallet() {
+				return true
+			}
+		} else if openRouter {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) suggest(ctx context.Context, ws uuid.UUID) visibilitydomain.Settings {
