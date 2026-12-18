@@ -17,7 +17,6 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/cpulimit"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
-	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/elevenlabs"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/openrouter"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/openseo"
@@ -340,11 +339,10 @@ func paidSERP(wallet *usagesvc.Connections, seo *seosvc.Service) productionsvc.S
 		if err != nil {
 			return nil, err
 		}
-		loc, ok := dataforseo.Locations[strings.ToUpper(prof.Country)]
-		if !ok || prof.Language == "" {
+		if len(strings.TrimSpace(prof.Country)) != 2 || prof.Language == "" {
 			return nil, nil
 		}
-		b, err := researchsvc.NewService(gw).WithReader(reader).Brief(ctx, keyword, dataforseo.Market{LocationCode: loc, LanguageCode: prof.Language}, prof.Domain)
+		b, err := researchsvc.NewService(gw).WithReader(reader).Brief(ctx, keyword, prof.Country, prof.Language, prof.Domain)
 		if err != nil {
 			return nil, err
 		}

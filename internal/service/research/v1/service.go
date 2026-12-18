@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl4ai"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/o11"
 	usage "github.com/ahmethakanbesel/ekin/internal/domain/usage/v1"
@@ -152,20 +153,17 @@ func (s *Service) KeywordOverview(ctx context.Context, keywords []string, m data
 	return dataforseo.ParseKeywordOverview(raw)
 }
 
-// Organic returns the live Google organic results for one keyword.
-func (s *Service) Organic(ctx context.Context, keyword string, m dataforseo.Market, depth int) ([]dataforseo.Result, error) {
-	raw, err := s.serp(ctx, keyword, m, depth)
+// SERP returns the live Google results for one keyword in a country and
+// language: the organic results with their addresses, and the questions people
+// also ask.
+func (s *Service) SERP(ctx context.Context, keyword, country, language string) (crawl4ai.SERP, error) {
+	params, ceiling, err := crawl4ai.Params(keyword, country, language)
 	if err != nil {
-		return nil, err
+		return crawl4ai.SERP{}, err
 	}
-	return dataforseo.ParseOrganic(raw)
-}
-
-// serp runs the live Google lookup and returns its raw response.
-func (s *Service) serp(ctx context.Context, keyword string, m dataforseo.Market, depth int) (json.RawMessage, error) {
-	params, ceiling, err := dataforseo.OrganicParams(keyword, m, depth)
+	raw, err := s.run(ctx, crawl4ai.ToolGoogleSERP, params, ceiling)
 	if err != nil {
-		return nil, err
+		return crawl4ai.SERP{}, err
 	}
-	return s.run(ctx, dataforseo.ToolGoogleOrganic, params, ceiling)
+	return crawl4ai.Parse(raw)
 }

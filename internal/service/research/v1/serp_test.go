@@ -9,16 +9,16 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
-	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl4ai"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/o11"
 )
 
-func result(rank int, u, title string) dataforseo.Result {
-	return dataforseo.Result{Rank: rank, URL: u, Title: title}
+func result(rank int, u, title string) crawl4ai.Result {
+	return crawl4ai.Result{Rank: rank, URL: u, Title: title}
 }
 
 func TestCompeting(t *testing.T) {
-	list := []dataforseo.Result{
+	list := []crawl4ai.Result{
 		result(1, "https://www.google.com/goto?url=https%3A%2F%2Fa.com", "redirect"),
 		result(2, "https://www.one.com/a", "one"),
 		result(3, "https://one.com/b", "same site again"),
@@ -71,7 +71,7 @@ func TestBriefingFiles(t *testing.T) {
 	}
 	b := Briefing{
 		Keyword: "anksiyete",
-		Results: []dataforseo.Result{
+		Results: []crawl4ai.Result{
 			{Rank: 1, Domain: "a.com", URL: "https://a.com/x", Title: "Anksiyete\n nedir?", Text: strings.Repeat("uzun ", 100)},
 			{Rank: 2, Domain: "b.com", URL: "https://b.com/y", Title: "B"},
 		},
@@ -103,13 +103,12 @@ func TestBriefingFiles(t *testing.T) {
 }
 
 func TestBrief(t *testing.T) {
-	raw := `[{"items":[
-	  {"type":"organic","rank_group":1,"domain":"www.google.com","url":"https://www.google.com/goto?url=x","title":"redirect"},
-	  {"type":"organic","rank_group":2,"domain":"a.com","url":"https://a.com/x","title":"A","description":"about a"},
-	  {"type":"organic","rank_group":3,"domain":"b.com","url":"https://b.com/x","title":"B"},
-	  {"type":"organic","rank_group":4,"domain":"c.com","url":"https://c.com/x","title":"C"},
-	  {"type":"organic","rank_group":5,"domain":"d.com","url":"https://d.com/x","title":"D"},
-	  {"type":"people_also_ask","items":[{"title":"Why?"}]}]}]`
+	raw := `{"data":{"people_also_ask":["Why?"]},"rows":[
+	  {"position":1,"domain":"google.com","url":"https://www.google.com/goto?url=x","title":"redirect"},
+	  {"position":2,"domain":"a.com","url":"https://a.com/x","title":"A","snippet":"about a"},
+	  {"position":3,"domain":"b.com","url":"https://b.com/x","title":"B"},
+	  {"position":4,"domain":"c.com","url":"https://c.com/x","title":"C"},
+	  {"position":5,"domain":"d.com","url":"https://d.com/x","title":"D"}]}`
 	tests := []struct {
 		name      string
 		reader    *fakeReader
@@ -127,7 +126,7 @@ func TestBrief(t *testing.T) {
 			if tt.reader != nil {
 				svc.WithReader(tt.reader)
 			}
-			b, err := svc.Brief(context.Background(), "anksiyete", tr, "mine.com")
+			b, err := svc.Brief(context.Background(), "anksiyete", "TR", "tr", "mine.com")
 			if err != nil || len(b.Results) != 4 || b.Results[0].Title != "A" || len(b.Questions) != 1 || len(b.Pages) != tt.wantPages {
 				t.Fatalf("%+v %v", b, err)
 			}
@@ -135,5 +134,10 @@ func TestBrief(t *testing.T) {
 				t.Fatalf("read %v, want %v", tt.reader.reads, tt.wantReads)
 			}
 		})
+	}
+	// A lookup the provider answered with nothing is an error, not an empty brief.
+	f := &fake{seen: map[uuid.UUID]bool{}, submit: o11.Receipt{ID: "i", State: "succeeded", Result: json.RawMessage(`{"rows":[]}`)}}
+	if _, err := NewService(f).Brief(context.Background(), "anksiyete", "tr", "tr", ""); err == nil {
+		t.Fatal("an empty SERP briefed")
 	}
 }

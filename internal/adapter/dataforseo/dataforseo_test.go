@@ -3,8 +3,6 @@ package dataforseo
 import (
 	"encoding/json"
 	"os"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -44,16 +42,6 @@ func TestKeywordOverviewParams(t *testing.T) {
 	}
 }
 
-func TestOrganicParams(t *testing.T) {
-	p, c, err := OrganicParams(" a  b ", Market{2792, "tr"}, 50)
-	if err != nil || p["keyword"] != "a b" || p["depth"] != 10 || c != OrganicCeiling {
-		t.Fatal(p, c, err)
-	}
-	if _, _, err := OrganicParams("", Market{2792, "tr"}, 10); err == nil {
-		t.Fatal("empty keyword accepted")
-	}
-}
-
 const overview = `{"items_count":2,"items":[
  {"keyword":"psikolog programı","keyword_info":{"search_volume":1300,"cpc":1.5},"keyword_properties":{"keyword_difficulty":31},"search_intent_info":{"main_intent":"commercial"}},
  {"keyword":"no data","keyword_info":{"search_volume":null}}]}`
@@ -78,47 +66,6 @@ func TestParseKeywordOverview(t *testing.T) {
 	}
 }
 
-func TestParseOrganic(t *testing.T) {
-	raw := `[{"items":[{"type":"featured_snippet","url":"x"},{"type":"organic","rank_group":1,"domain":"a.com","url":"https://a.com/","title":"A","description":"d"},{"type":"organic","rank_group":2,"url":""}]}]`
-	got, err := ParseOrganic(json.RawMessage(raw))
-	if err != nil || len(got) != 1 || got[0].Rank != 1 || got[0].Domain != "a.com" {
-		t.Fatal(got, err)
-	}
-}
-
-func TestParseQuestions(t *testing.T) {
-	ask := func(titles ...string) string {
-		els := make([]string, len(titles))
-		for i, q := range titles {
-			els[i] = `{"type":"people_also_ask_element","title":` + strconv.Quote(q) + `}`
-		}
-		return `{"type":"people_also_ask","items":[` + strings.Join(els, ",") + `]}`
-	}
-	many := make([]string, 12)
-	for i := range many {
-		many[i] = "question " + strconv.Itoa(i)
-	}
-	tests := []struct {
-		name string
-		raw  string
-		want []string
-	}{
-		{"questions in order", `[{"items":[{"type":"organic","title":"x"},` + ask("Anksiyete nedir?", "  Belirtileri\n nelerdir? ") + `]}]`, []string{"Anksiyete nedir?", "Belirtileri nelerdir?"}},
-		{"repeats and blanks dropped", `[{"items":[` + ask("A?", "a?", "", "B?") + `]}]`, []string{"A?", "B?"}},
-		{"capped", `[{"items":[` + ask(many...) + `]}]`, many[:MaxQuestions]},
-		{"none shown", `[{"items":[{"type":"organic","title":"x"}]}]`, nil},
-		{"through the task envelope", `{"tasks":[{"status_code":20000,"result":[{"items":[` + ask("Q?") + `]}]}]}`, []string{"Q?"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := ParseQuestions(json.RawMessage(tt.raw))
-			if err != nil || !slices.Equal(got, tt.want) {
-				t.Fatalf("got %v, %v; want %v", got, err, tt.want)
-			}
-		})
-	}
-}
-
 // Live responses captured through o11 on 2026-12-18 (trimmed).
 func TestLiveShapes(t *testing.T) {
 	raw, err := os.ReadFile("testdata/keyword_overview.json")
@@ -139,14 +86,6 @@ func TestLiveShapes(t *testing.T) {
 	if p := by["psikolog"]; p.Volume != nil || p.Difficulty == nil {
 		t.Fatal("missing volume must stay unknown", p)
 	}
-	raw, err = os.ReadFile("testdata/organic.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := ParseOrganic(raw)
-	if err != nil || len(res) != 3 || res[0].Rank != 1 || res[0].URL == "" || res[0].Domain == "" {
-		t.Fatal(res, err)
-	}
 	// An empty overview, as returned for an unknown keyword, is no rows and no error.
 	if got, err := ParseKeywordOverview(json.RawMessage(`[{"items":null,"items_count":0}]`)); err != nil || len(got) != 0 {
 		t.Fatal(got, err)
@@ -166,7 +105,7 @@ func TestSearchParams(t *testing.T) {
 		tool, prompt string
 		m            Market
 	}{
-		"other tool":   {ToolGoogleOrganic, "x", tr},
+		"other tool":   {ToolKeywordOverview, "x", tr},
 		"empty prompt": {ToolGeminiSearch, "  ", tr},
 		"long prompt":  {ToolGeminiSearch, strings.Repeat("ş", 2001), tr},
 		"no market":    {ToolGeminiSearch, "x", Market{}},

@@ -1,0 +1,82 @@
+{
+ "data": {
+  "ms": 745,
+  "age_s": 0,
+  "pages": {
+   "got": 1,
+   "asked": 1,
+   "missing": []
+  },
+  "blocks": [
+   "organic",
+   "people_also_ask"
+  ],
+  "cached": false,
+  "search": {
+   "q": "ruminasyon nedir",
+   "num": 10,
+   "page": 1,
+   "time": null,
+   "type": "organic",
+   "limit": 10,
+   "device": "desktop",
+   "engine": "google",
+   "source": "auto",
+   "country": "tr",
+   "language": "tr",
+   "location": null
+  },
+  "source": "gg",
+  "short_reason": "google_gave_fewer",
+  "total_results": 81,
+  "people_also_ask": [
+   "Ruminasyon bozukluğu nasıl tedavi edilir?",
+   "Ruminasyon kimlerde görülür?",
+   "Öfke ruminasyonu nedir?",
+   "Zihinsel ruminasyon neden olur?"
+  ]
+ },
+ "rows": [
+  {
+   "url": "https://www.youtube.com/watch?v=mHRMiazbal0",
+   "title": "Ruminasyonun Belirtileri Nelerdir?",
+   "domain": "youtube.com",
+   "snippet": "",
+   "position": 1,
+   "displayed_url": "https://www.youtube.com · 9 Oca 2024",
+   "position_absolute": 1
+  },
+  {
+   "url": "https://www.seslisozluk.net/rumination-nedir-ne-demek/",
+   "title": "rumination",
+   "domain": "seslisozluk.net",
+   "snippet": "ruminasyon · dalgınlık: {i} uzun uzadıya düşünme: (Tıp) Geviş getirme rüminasyon: {i} derin düşünme · düşünme/geviş getirme: {i} geviş · geviş (getirme). İlgili",
+   "position": 2,
+   "displayed_url": "https://www.seslisozluk.net › rumination-nedir-ne-demek",
+   "position_absolute": 3
+  },
+  {
+   "url": "https://www.mardinlife.com/saglik/zihinde-surekli-dolasan-olumsuz-dusunceler-ruminasyon",
+   "date": "18 Oca 2025",
+   "title": "Zihinde sürekli dolaşan olumsuz düşünceler: Ruminasyon",
+   "domain": "mardinlife.com",
+   "snippet": "Geçmişe veya geleceğe yönelik olumsuz düşüncelerin zihinde sürekli tekrarlanması durumuna ruminasyon denildiğini belirten uzmanlar, ...",
+   "position": 3,
+   "displayed_url": "https://www.mardinlife.com › SAĞLIK",
+   "position_absolute": 4
+  },
+  {
+   "url": "https://www.zihinsozluk.com/baslik/ruminasyon",
+   "date": "9 Eki 2026",
+   "title": "ruminasyon - zihin sözlük",
+   "domain": "zihinsozluk.com",
+   "snippet": "olumsuz bir olayı, duyguyu ya da sorunu bir çözüme ulaşmadan zihinde tekrar tekrar evirip çevirme. kelime, hayvanların yediklerini tekrar ...",
+   "position": 4,
+   "displayed_url": "https://www.zihinsozluk.com › baslik › ruminasyon",
+   "position_absolute": 5
+  }
+ ],
+ "tool": "serp",
+ "took_ms": 746,
+ "request_id": "req_e8933c2a86b23190"
+}

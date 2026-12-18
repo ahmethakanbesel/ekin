@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
-	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl4ai"
 )
 
 const (
@@ -28,9 +28,9 @@ type Reader interface {
 // Competing keeps the results worth reading before writing for a keyword, best
 // rank first: pages on the web (not Google's own redirects), at most one per
 // site, and none from own, the workspace's own domain. At most limit results.
-func Competing(results []dataforseo.Result, own string, limit int) []dataforseo.Result {
+func Competing(results []crawl4ai.Result, own string, limit int) []crawl4ai.Result {
 	own = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(own)), "www.")
-	var out []dataforseo.Result
+	var out []crawl4ai.Result
 	seen := map[string]bool{}
 	for _, r := range results {
 		u, err := url.Parse(r.URL)
@@ -58,7 +58,7 @@ func Competing(results []dataforseo.Result, own string, limit int) []dataforseo.
 // Briefing is what is known about who ranks for a keyword.
 type Briefing struct {
 	Keyword   string
-	Results   []dataforseo.Result
+	Results   []crawl4ai.Result
 	Questions []string
 	// Pages are the top results read in full, by URL; a page that could not be
 	// read (robots.txt, an error) is absent.
@@ -152,25 +152,16 @@ func oneLine(s string, n int) string {
 	return s
 }
 
-// Brief looks up the live Google results for a keyword, keeps the pages worth
-// reading, reads the first few and returns what it found. The lookup is paid
-// once per keyword and week; reading pages is free and best effort, so a page
-// that cannot be read is left out.
-func (s *Service) Brief(ctx context.Context, keyword string, m dataforseo.Market, own string) (Briefing, error) {
-	raw, err := s.serp(ctx, keyword, m, 10)
+// Brief looks up the live Google results for a keyword in a country and
+// language, keeps the pages worth reading, reads the first few and returns what
+// it found. The lookup is paid once per keyword and week; reading pages is free
+// and best effort, so a page that cannot be read is left out.
+func (s *Service) Brief(ctx context.Context, keyword, country, language, own string) (Briefing, error) {
+	serp, err := s.SERP(ctx, keyword, country, language)
 	if err != nil {
 		return Briefing{}, err
 	}
-	all, err := dataforseo.ParseOrganic(raw)
-	if err != nil {
-		return Briefing{}, err
-	}
-	b := Briefing{Keyword: keyword, Results: Competing(all, own, BriefResults)}
-	// Questions are a bonus: a SERP without them, or one that fails to parse
-	// them, still briefs.
-	if q, err := dataforseo.ParseQuestions(raw); err == nil {
-		b.Questions = q
-	}
+	b := Briefing{Keyword: keyword, Results: Competing(serp.Results, own, BriefResults), Questions: serp.Questions}
 	if s.reader != nil {
 		b.Pages = map[string]crawl.Document{}
 		for _, r := range b.Results[:min(BriefReads, len(b.Results))] {

@@ -16,7 +16,6 @@ import (
 // o11 tool IDs from its DataForSEO catalog.
 const (
 	ToolKeywordOverview = "dataforseo#labs/keyword-overview"
-	ToolGoogleOrganic   = "dataforseo.google.serp.organic"
 	ToolChatGPTSearch   = "dataforseo#ai/chatgpt-search"
 	ToolGeminiSearch    = "dataforseo#ai/gemini-search"
 )
@@ -35,8 +34,6 @@ const (
 	// KeywordOverviewBase is $0.0126 per call; PerKeyword is $0.000126 per result.
 	KeywordOverviewBase       int64 = 12_600
 	KeywordOverviewPerKeyword int64 = 126
-	// OrganicCeiling is $0.002 per call plus the 5% wallet fee, rounded up.
-	OrganicCeiling int64 = 2_200
 	// SearchCeiling covers an AI search answer, billed $0.0042 when captured.
 	SearchCeiling int64 = 6_000
 )
@@ -84,21 +81,6 @@ func KeywordOverviewParams(keywords []string, m Market) (map[string]any, int64, 
 	return p, KeywordOverviewBase + KeywordOverviewPerKeyword*int64(len(clean)), nil
 }
 
-// OrganicParams builds a live Google organic call for one keyword.
-func OrganicParams(keyword string, m Market, depth int) (map[string]any, int64, error) {
-	keyword = strings.Join(strings.Fields(keyword), " ")
-	if keyword == "" {
-		return nil, 0, errors.New("dataforseo: empty keyword")
-	}
-	if err := m.check(); err != nil {
-		return nil, 0, err
-	}
-	if depth <= 0 || depth > 10 {
-		depth = 10 // deeper pages are billed per extra 10 results
-	}
-	return map[string]any{"keyword": keyword, "location_code": m.LocationCode, "language_code": m.LanguageCode, "depth": depth}, OrganicCeiling, nil
-}
-
 func (m Market) check() error {
 	if m.LocationCode <= 0 || len(m.LanguageCode) < 2 {
 		return errors.New("dataforseo: location code and language code required")
@@ -113,15 +95,6 @@ type KeywordMetrics struct {
 	Difficulty *int
 	CPC        *float64
 	Intent     string
-}
-
-// Result is one organic result.
-type Result struct {
-	Rank   int
-	Domain string
-	URL    string
-	Title  string
-	Text   string
 }
 
 // items unwraps o11's result, which is either the DataForSEO envelope
@@ -197,80 +170,6 @@ func ParseKeywordOverview(raw json.RawMessage) ([]KeywordMetrics, error) {
 				continue
 			}
 			out = append(out, KeywordMetrics{Keyword: it.Keyword, Volume: it.Info.Volume, Difficulty: it.Props.Difficulty, CPC: it.Info.CPC, Intent: it.Intent.Main})
-		}
-	}
-	return out, nil
-}
-
-// MaxQuestions is how many "People also ask" questions a SERP keeps.
-const MaxQuestions = 8
-
-// ParseQuestions reads the "People also ask" questions of a live Google SERP, in
-// order and without repeats. A SERP that shows none yields none. The shape
-// follows DataForSEO's documentation (a people_also_ask item whose elements
-// carry the question as their title); the captured fixtures have none, so it is
-// tested on a constructed response.
-func ParseQuestions(raw json.RawMessage) ([]string, error) {
-	rs, err := results(raw)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	seen := map[string]bool{}
-	for _, r := range rs {
-		var wrap struct {
-			Items []struct {
-				Type  string `json:"type"`
-				Items []struct {
-					Title string `json:"title"`
-				} `json:"items"`
-			} `json:"items"`
-		}
-		if json.Unmarshal(r, &wrap) != nil {
-			continue
-		}
-		for _, it := range wrap.Items {
-			if it.Type != "people_also_ask" {
-				continue
-			}
-			for _, q := range it.Items {
-				q := strings.Join(strings.Fields(q.Title), " ")
-				if q == "" || seen[strings.ToLower(q)] || len(out) == MaxQuestions {
-					continue
-				}
-				seen[strings.ToLower(q)] = true
-				out = append(out, q)
-			}
-		}
-	}
-	return out, nil
-}
-
-// ParseOrganic reads a live Google SERP, keeping organic results only.
-func ParseOrganic(raw json.RawMessage) ([]Result, error) {
-	rs, err := results(raw)
-	if err != nil {
-		return nil, err
-	}
-	var out []Result
-	for _, r := range rs {
-		var wrap struct {
-			Items []struct {
-				Type   string `json:"type"`
-				Rank   int    `json:"rank_group"`
-				Domain string `json:"domain"`
-				URL    string `json:"url"`
-				Title  string `json:"title"`
-				Text   string `json:"description"`
-			} `json:"items"`
-		}
-		if json.Unmarshal(r, &wrap) != nil {
-			continue
-		}
-		for _, it := range wrap.Items {
-			if it.Type == "organic" && it.URL != "" {
-				out = append(out, Result{Rank: it.Rank, Domain: it.Domain, URL: it.URL, Title: it.Title, Text: it.Text})
-			}
 		}
 	}
 	return out, nil

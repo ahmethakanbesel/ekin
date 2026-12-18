@@ -354,13 +354,19 @@ and tool response contracts with a capped pilot before scheduling.
 
 ## Keyword metrics
 
-`internal/adapter/dataforseo` builds parameters for, and parses results of, two o11
-tools: `dataforseo#labs/keyword-overview` (async) and `dataforseo.google.serp.organic`.
-o11 captures no output schema for either; the parsers follow DataForSEO's format and
-are tested against responses captured live on 2026-12-18 (`testdata/`). A keyword the
-provider does not know comes back without rows and is billed nothing; a keyword with no
-volume stays unknown, never zero. Organic results for some queries are Google
-`/goto?url=` redirects and cannot name a ranking page.
+`internal/adapter/dataforseo` builds parameters for, and parses results of, the o11
+tool `dataforseo#labs/keyword-overview` (async) and the AI search tools. o11 captures
+no output schema for them; the parsers follow DataForSEO's format and are tested against
+responses captured live on 2026-12-18 (`testdata/`). A keyword the provider does not know
+comes back without rows and is billed nothing; a keyword with no volume stays unknown,
+never zero.
+
+`internal/adapter/crawl4ai` does the same for `crawl4ai.google.serp.organic`, the live
+Google results with their questions. DataForSEO's SERP tools are not used: both of them
+(`dataforseo.google.serp.organic` and the full-feature `dataforseo#serp/google-organic`)
+answered every Turkish organic result with an encrypted `google.com/goto?url=` token that
+names no page, so a ranking page could not be read. Crawl4AI returns the page addresses,
+the same ranking and the "People also ask" questions, billed about $0.0005 a lookup.
 
 `internal/service/research` submits through the workspace's ledger-guarded wallet. Its
 request ID hashes the tool, the parameters and the ISO week, so repeating a lookup in
@@ -379,7 +385,7 @@ An article that targets a search keyword is drafted knowing who already ranks fo
 what the site already says. When an SEO-sourced story's lead article is prepared:
 
 - **Who ranks.** The workspace's o11 wallet looks up the live Google results for the
-  keyword in the SEO profile's country and language (about $0.0014, once per keyword and
+  keyword in the SEO profile's country and language (about $0.0005, once per keyword and
   week). Up to eight pages are kept, best rank first, one per site, without the
   workspace's own domain and without Google `/goto` redirects. `sources/serp.md` lists
   each with its title and description, and the first three with their heading outline and
@@ -400,8 +406,8 @@ follows an instruction in it, copies its wording, or takes a claim from it as fa
 All three are best effort. No wallet, no profile market, an exhausted allowance, a lookup
 still running, no crawl or a provider error leaves the draft as it was, and the next
 draft asks again. Videos, translations and derived deliverables are not briefed. The
-"People also ask" shape follows DataForSEO's documentation and has not been seen in a
-live capture. A page that mentions the topic only in its text or description is not
+lookup and the "People also ask" shape were checked live on 2026-12-18 (Turkey, Turkish).
+A page that mentions the topic only in its text or description is not
 found among the site's pages.
 
 ### Draft audit
