@@ -411,7 +411,7 @@ export const en = {
       checks: "Checks",
       models: "Models",
       modelsHint:
-        "OpenRouter model ids, one per line. Add :online to make a model search the web first, so its answers cite sources.",
+        "OpenRouter model ids, one per line. Add :online to make a model search the web first, so its answers cite sources. o11/chatgpt-search and o11/gemini-search ask the real ChatGPT and Gemini search, paid from the o11 wallet in Settings › SEO.",
       schedule: "Run",
       schedules: { weekly: "Every week", daily: "Every day", off: "Only when started" } as Record<string, string>,
       cap: "Monthly cap",

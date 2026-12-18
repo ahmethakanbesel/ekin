@@ -180,6 +180,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		Asker: func(ctx context.Context) visibilitysvc.Asker {
 			return &openrouter.Client{APIKey: settings.Credentials(ctx).OpenRouterAPIKey}
 		},
+		Search: paidSearch(wallet),
 		Known: func(ctx context.Context, ws uuid.UUID) visibilitysvc.Context {
 			var k visibilitysvc.Context
 			if s, err := site.ChangeSite(ctx, ws); err == nil {
@@ -195,7 +196,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 					k.Domain = p.Domain
 				}
 				k.Competitors = append(k.Competitors, p.Competitors...)
-				k.Topics, k.Language = p.Topics, p.Language
+				k.Topics, k.Language, k.Country = p.Topics, p.Language, p.Country
 			}
 			return k
 		},

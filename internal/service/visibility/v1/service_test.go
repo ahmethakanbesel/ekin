@@ -12,12 +12,15 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/openrouter"
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
 	"github.com/ahmethakanbesel/ekin/internal/db"
 	jobdomain "github.com/ahmethakanbesel/ekin/internal/domain/job/v1"
+	usagedomain "github.com/ahmethakanbesel/ekin/internal/domain/usage/v1"
 	visibilitydomain "github.com/ahmethakanbesel/ekin/internal/domain/visibility/v1"
 	visibilityrepo "github.com/ahmethakanbesel/ekin/internal/repository/visibility/v1"
+	researchsvc "github.com/ahmethakanbesel/ekin/internal/service/research/v1"
 	visibilitysvc "github.com/ahmethakanbesel/ekin/internal/service/visibility/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
 )
@@ -259,5 +262,94 @@ func TestScheduleAndRetention(t *testing.T) {
 	rep, _ := f.svc.Report(ctx, f.ws, uuid.Nil)
 	if len(rep.Answers) != 1 || rep.Answers[0].Text != "" || !rep.Answers[0].Mentioned {
 		t.Fatalf("after retention: %+v", rep.Answers)
+	}
+}
+
+// fakeSearcher stands in for the o11 wallet: results by call, and the request
+// IDs it saw, to prove a retry asks about the same paid call.
+type fakeSearcher struct {
+	errs     []error // returned per call, then success
+	requests []uuid.UUID
+	markets  []dataforseo.Market
+}
+
+func (f *fakeSearcher) Search(_ context.Context, request uuid.UUID, engine, _ string, m dataforseo.Market) (researchsvc.Answer, error) {
+	n := len(f.requests)
+	f.requests, f.markets = append(f.requests, request), append(f.markets, m)
+	if n < len(f.errs) && f.errs[n] != nil {
+		return researchsvc.Answer{}, f.errs[n]
+	}
+	return researchsvc.Answer{Text: "Acme is a good pick, says " + engine, Citations: []string{"https://acme.com/"}, Cost: 0.0042}, nil
+}
+
+func TestPaidEngines(t *testing.T) {
+	const engine = "o11/chatgpt-search"
+	tests := []struct {
+		name        string
+		searcher    *fakeSearcher
+		wallet      bool
+		country     string
+		wantErr     error
+		wantStatus  visibilitydomain.RunStatus
+		wantFailed  int
+		wantMention int
+	}{
+		{"answers", &fakeSearcher{}, true, "tr", nil, visibilitydomain.RunDone, 0, 1},
+		{"no wallet fails the answer with a reason", nil, false, "tr", nil, visibilitydomain.RunFailed, 1, 0},
+		{"no supported country", &fakeSearcher{}, true, "", nil, visibilitydomain.RunFailed, 1, 0},
+		{"allowance exhausted", &fakeSearcher{errs: []error{usagedomain.ErrBudget}}, true, "tr", nil, visibilitydomain.RunCapped, 0, 0},
+		{"pending is retried", &fakeSearcher{errs: []error{researchsvc.ErrPending}}, true, "tr", researchsvc.ErrPending, visibilitydomain.RunRunning, 0, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			ws := id.New()
+			svc := visibilitysvc.NewService(visibilitysvc.Deps{
+				Repo: visibilityrepo.NewInMemory(), Tx: &db.MemTxManager{}, Jobs: &jobs{},
+				Asker: func(context.Context) visibilitysvc.Asker { return &fakeAsker{} },
+				Search: func(context.Context, uuid.UUID) visibilitysvc.Searcher {
+					if !tc.wallet {
+						return nil
+					}
+					return tc.searcher
+				},
+				Known: func(context.Context, uuid.UUID) visibilitysvc.Context {
+					return visibilitysvc.Context{Country: tc.country, Language: "tr"}
+				},
+			})
+			if _, err := svc.SaveSettings(ctx, ws, visibilitydomain.Settings{Brand: visibilitydomain.Brand{Name: "Acme", Domain: "acme.com"},
+				Models: []string{engine}, MonthlyCap: 10}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.AddPrompt(ctx, ws, "best team tool?"); err != nil {
+				t.Fatal(err)
+			}
+			run, err := svc.StartRun(ctx, ws, "manual")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = svc.RunCheck(ctx, visibilitysvc.RunPayload{WorkspaceID: ws, RunID: run.ID})
+			if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil && err != nil) {
+				t.Fatalf("RunCheck = %v", err)
+			}
+			rep, err := svc.Report(ctx, ws, run.ID)
+			if err != nil || rep.Run.Status != tc.wantStatus || rep.Run.Failed != tc.wantFailed {
+				t.Fatalf("run = %+v %v", rep.Run, err)
+			}
+			if tc.wantMention > 0 {
+				if rep.Run.Cost != 0.0042 || rep.Models[0].Mentioned != 1 || rep.Models[0].Cited != 1 || tc.searcher.markets[0] != (dataforseo.Market{LocationCode: 2792, LanguageCode: "tr"}) {
+					t.Fatalf("report = %+v market %+v", rep, tc.searcher.markets)
+				}
+			}
+			if tc.wantErr != nil {
+				// The retry resumes: the same request ID, so the wallet pays once.
+				if err := svc.RunCheck(ctx, visibilitysvc.RunPayload{WorkspaceID: ws, RunID: run.ID}); err != nil {
+					t.Fatal(err)
+				}
+				if len(tc.searcher.requests) != 2 || tc.searcher.requests[0] != tc.searcher.requests[1] {
+					t.Fatalf("requests = %v", tc.searcher.requests)
+				}
+			}
+		})
 	}
 }

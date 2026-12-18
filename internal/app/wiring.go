@@ -35,6 +35,7 @@ import (
 	seosvc "github.com/ahmethakanbesel/ekin/internal/service/seo/v1"
 	settingssvc "github.com/ahmethakanbesel/ekin/internal/service/settings/v1"
 	usagesvc "github.com/ahmethakanbesel/ekin/internal/service/usage/v1"
+	visibilitysvc "github.com/ahmethakanbesel/ekin/internal/service/visibility/v1"
 	workspacesvc "github.com/ahmethakanbesel/ekin/internal/service/workspace/v1"
 	systemhandler "github.com/ahmethakanbesel/ekin/internal/transport/http/system/v1"
 	remoteworker "github.com/ahmethakanbesel/ekin/internal/transport/job/remote/v1"
@@ -302,6 +303,18 @@ func openSEO(settings *settingssvc.Service) func(ctx context.Context) seosvc.Res
 // has no connected wallet.
 func paidMetrics(wallet *usagesvc.Connections) func(context.Context, uuid.UUID) seosvc.Metrics {
 	return func(ctx context.Context, ws uuid.UUID) seosvc.Metrics {
+		gw, err := wallet.ForWorkspace(ctx, ws)
+		if err != nil {
+			return nil
+		}
+		return researchsvc.NewService(gw)
+	}
+}
+
+// paidSearch returns the workspace's o11-backed AI search, nil while it has no
+// connected wallet.
+func paidSearch(wallet *usagesvc.Connections) func(context.Context, uuid.UUID) visibilitysvc.Searcher {
+	return func(ctx context.Context, ws uuid.UUID) visibilitysvc.Searcher {
 		gw, err := wallet.ForWorkspace(ctx, ws)
 		if err != nil {
 			return nil

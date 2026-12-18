@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -21,12 +22,15 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/openrouter"
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
 	"github.com/ahmethakanbesel/ekin/internal/db"
 	jobdomain "github.com/ahmethakanbesel/ekin/internal/domain/job/v1"
+	usagedomain "github.com/ahmethakanbesel/ekin/internal/domain/usage/v1"
 	visibilitydomain "github.com/ahmethakanbesel/ekin/internal/domain/visibility/v1"
 	visibilityrepo "github.com/ahmethakanbesel/ekin/internal/repository/visibility/v1"
+	researchsvc "github.com/ahmethakanbesel/ekin/internal/service/research/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
 )
 
@@ -58,6 +62,13 @@ type Asker interface {
 	Ask(ctx context.Context, model, prompt string) (openrouter.Answer, error)
 }
 
+// Searcher asks the AI search engines behind o11 (dataforseo.Engines), paid
+// from the workspace's wallet. request identifies one question so a retry
+// resumes it.
+type Searcher interface {
+	Search(ctx context.Context, request uuid.UUID, engine, prompt string, m dataforseo.Market) (researchsvc.Answer, error)
+}
+
 // Agent drafts prompts (internal/adapter/claude).
 type Agent interface {
 	Run(ctx context.Context, req claude.Request) (claude.Result, error)
@@ -76,6 +87,7 @@ type Context struct {
 	Competitors []string // domains
 	Topics      string
 	Language    string // en | tr
+	Country     string // e.g. TR; where AI search engines are asked from
 }
 
 // Service runs visibility use cases.
@@ -84,6 +96,7 @@ type Service struct {
 	tx      db.TxManager
 	jobs    Enqueuer
 	asker   func(ctx context.Context) Asker
+	search  func(ctx context.Context, ws uuid.UUID) Searcher
 	agent   Agent
 	known   func(ctx context.Context, ws uuid.UUID) Context
 	workDir string
@@ -93,10 +106,13 @@ type Service struct {
 
 // Deps are the collaborators; Agent and Known are optional.
 type Deps struct {
-	Repo    visibilityrepo.Repository
-	Tx      db.TxManager
-	Jobs    Enqueuer
-	Asker   func(ctx context.Context) Asker
+	Repo  visibilityrepo.Repository
+	Tx    db.TxManager
+	Jobs  Enqueuer
+	Asker func(ctx context.Context) Asker
+	// Search is optional and returns nil for a workspace without a funded
+	// o11 wallet; models listed in dataforseo.Engines then fail with that reason.
+	Search  func(ctx context.Context, ws uuid.UUID) Searcher
 	Agent   Agent
 	Known   func(ctx context.Context, ws uuid.UUID) Context
 	WorkDir string // where the drafting agent runs
@@ -113,7 +129,7 @@ func NewService(d Deps) *Service {
 	if known == nil {
 		known = func(context.Context, uuid.UUID) Context { return Context{} }
 	}
-	return &Service{repo: d.Repo, tx: d.Tx, jobs: d.Jobs, asker: d.Asker, agent: d.Agent, known: known, workDir: d.WorkDir,
+	return &Service{repo: d.Repo, tx: d.Tx, jobs: d.Jobs, asker: d.Asker, search: d.Search, agent: d.Agent, known: known, workDir: d.WorkDir,
 		log: log, now: time.Now}
 }
 
@@ -512,6 +528,19 @@ func (s *Service) RunCheck(ctx context.Context, p RunPayload) error {
 		return err
 	}
 	asker := s.asker(ctx)
+	var (
+		known    Context
+		knownSet bool
+	)
+	ask := func(pr visibilitydomain.Prompt, model string) (openrouter.Answer, error) {
+		if _, paid := dataforseo.Engines[model]; !paid {
+			return asker.Ask(ctx, model, pr.Text)
+		}
+		if !knownSet {
+			known, knownSet = s.known(ctx, p.WorkspaceID), true
+		}
+		return s.searchEngine(ctx, p.WorkspaceID, run.ID, pr, model, known)
+	}
 	for _, pr := range prompts {
 		if !pr.Active {
 			continue
@@ -527,9 +556,15 @@ func (s *Service) RunCheck(ctx context.Context, p RunPayload) error {
 			if used >= st.MonthlyCap {
 				return s.finish(ctx, run, visibilitydomain.RunCapped, fmt.Sprintf("stopped at this month's cap of %d calls", st.MonthlyCap))
 			}
-			ans, askErr := asker.Ask(ctx, model, pr.Text)
+			ans, askErr := ask(pr, model)
 			if askErr != nil && ctx.Err() != nil {
 				return ctx.Err() // cut short: the retry resumes
+			}
+			if errors.Is(askErr, researchsvc.ErrPending) {
+				return askErr // o11 is still working: the retry resumes the same call
+			}
+			if errors.Is(askErr, usagedomain.ErrBudget) {
+				return s.finish(ctx, run, visibilitydomain.RunCapped, "stopped at the o11 wallet's monthly allowance")
 			}
 			a := visibilitydomain.Answer{ID: id.New(), RunID: run.ID, PromptID: pr.ID, Model: model, CreatedAt: s.now()}
 			if askErr != nil {
@@ -553,6 +588,27 @@ func (s *Service) RunCheck(ctx context.Context, p RunPayload) error {
 		return s.finish(ctx, run, visibilitydomain.RunFailed, "every call failed; see the answers for why")
 	}
 	return s.finish(ctx, run, visibilitydomain.RunDone, "")
+}
+
+var requestNamespace = uuid.MustParse("a3b1c6de-5f02-5c4a-8e17-2d9f0b7c1a64")
+
+// searchEngine asks an o11 engine. The request ID is the run, prompt and engine
+// alone, so resuming a run never pays for an answer twice.
+func (s *Service) searchEngine(ctx context.Context, ws, run uuid.UUID, pr visibilitydomain.Prompt, engine string, k Context) (openrouter.Answer, error) {
+	var searcher Searcher
+	if s.search != nil {
+		searcher = s.search(ctx, ws)
+	}
+	if searcher == nil {
+		return openrouter.Answer{}, fmt.Errorf("connect a funded o11 wallet in Settings › SEO to use %s", engine)
+	}
+	loc, ok := dataforseo.Locations[strings.ToUpper(k.Country)]
+	if !ok {
+		return openrouter.Answer{}, errors.New("set the SEO profile's country to a supported one to use " + engine)
+	}
+	request := uuid.NewSHA1(requestNamespace, []byte(ws.String()+"|"+run.String()+"|"+pr.ID.String()+"|"+engine))
+	a, err := searcher.Search(ctx, request, engine, pr.Text, dataforseo.Market{LocationCode: loc, LanguageCode: cmp.Or(k.Language, "en")})
+	return openrouter.Answer{Text: a.Text, Citations: a.Citations, Cost: a.Cost}, err
 }
 
 func (s *Service) finish(ctx context.Context, run visibilitydomain.Run, status visibilitydomain.RunStatus, failure string) error {
