@@ -1,3 +1,4 @@
+import { PostHogCard } from "@/features/seo/posthog-card"
 import { WalletCard } from "@/features/seo/wallet-card"
 import { LibrarySettingsCard } from "@/features/library/settings-card"
 import { OpenSeoCard } from "@/features/seo/openseo-card"
@@ -27,6 +28,7 @@ export function SeoSection() {
       <div className="grid gap-6">
         {canManage ? <OpenSeoCard /> : null}
         {canManage ? <WalletCard /> : null}
+        {canManage ? <PostHogCard /> : null}
         <SeoProfileCard />
       </div>
     </div>

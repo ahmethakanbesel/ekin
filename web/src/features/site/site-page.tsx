@@ -33,6 +33,7 @@ import { crawlActive, siteQuery, useCrawlSite } from "@/queries/site"
 import { ChangeDialog } from "./change-dialog"
 import { CompetitorsView } from "./competitors"
 import { FindingsView } from "./findings"
+import { ConversionsView } from "./conversions-view"
 import { SearchView } from "./search-view"
 import { PagesTable } from "./pages-table"
 import { FINDING_TABS, PAGE_CLASSES, type PageClassTab } from "./search"
@@ -150,7 +151,10 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
               value={view}
               onValueChange={(next) =>
                 void navigate({
-                  search: next === "pages" || next === "search" || next === "competitors" ? { view: next } : {},
+                  search:
+                    next === "pages" || next === "search" || next === "conversions" || next === "competitors"
+                      ? { view: next }
+                      : {},
                   replace: true,
                 })
               }
@@ -159,10 +163,11 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
                 <TabsTrigger value="findings">{t.tabs.findings}</TabsTrigger>
                 <TabsTrigger value="pages">{t.tabs.pages}</TabsTrigger>
                 <TabsTrigger value="search">{t.tabs.search}</TabsTrigger>
+                <TabsTrigger value="conversions">{t.tabs.conversions}</TabsTrigger>
                 <TabsTrigger value="competitors">{t.tabs.competitors}</TabsTrigger>
               </TabsList>
             </Tabs>
-            {view === "search" || view === "competitors" ? null : view === "findings" ? (
+            {view === "search" || view === "conversions" || view === "competitors" ? null : view === "findings" ? (
               <Tabs
                 value={status}
                 onValueChange={(next) =>
@@ -227,6 +232,8 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
           </div>
           {view === "search" ? (
             <SearchView root={root} />
+          ) : view === "conversions" ? (
+            <ConversionsView />
           ) : view === "competitors" ? (
             <CompetitorsView />
           ) : view === "findings" ? (

@@ -397,9 +397,14 @@ sites, `direct`, `internal` (the site's own pages), `campaign` (a tagged link fr
 known) and `other`. Answer engines often strip the referrer, so AI channel counts are a
 floor. Rates are conversions per session for channels and per view for pages.
 
-Not yet: the owner API and settings screen to connect a project, the overview and
-per-article figures in the UI, and the digest line. The statements have not been run
-against a live PostHog project.
+Owners connect a project in Settings › SEO (`PUT /workspaces/{id}/integrations/posthog`;
+the key is write-only and never returned); everyone reads the figures in Site › Conversions
+(`GET /workspaces/{id}/conversions`): AI assistants together, each channel's sessions and
+conversion rate per goal, and the top pages. The project key that starts with `phc_` only
+sends events; reading needs a personal API key with `query:read`.
+
+Not yet: per-article figures on a story, and the digest line. The statements have not been
+run against a live PostHog project.
 
 ## ChatGPT and Gemini search
 
