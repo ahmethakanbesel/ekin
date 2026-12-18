@@ -16,6 +16,7 @@ import (
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/cpulimit"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/elevenlabs"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/openrouter"
@@ -328,20 +329,26 @@ func paidSearch(wallet *usagesvc.Connections) func(context.Context, uuid.UUID) v
 // market (its SEO profile's country and language), through its o11 wallet. It
 // returns no briefing while the workspace has no wallet or no profile market.
 func paidSERP(wallet *usagesvc.Connections, seo *seosvc.Service) productionsvc.SERP {
-	return func(ctx context.Context, ws uuid.UUID, keyword string) (string, error) {
+	// Ranking pages belong to other sites: never read an internal address.
+	reader := crawl.New(false)
+	return func(ctx context.Context, ws uuid.UUID, keyword string) (map[string]string, error) {
 		gw, err := wallet.ForWorkspace(ctx, ws)
 		if err != nil {
-			return "", nil
+			return nil, nil
 		}
 		prof, err := seo.Profile(ctx, ws)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		loc, ok := dataforseo.Locations[strings.ToUpper(prof.Country)]
 		if !ok || prof.Language == "" {
-			return "", nil
+			return nil, nil
 		}
-		return researchsvc.NewService(gw).SERPBrief(ctx, keyword, dataforseo.Market{LocationCode: loc, LanguageCode: prof.Language}, prof.Domain)
+		b, err := researchsvc.NewService(gw).WithReader(reader).Brief(ctx, keyword, dataforseo.Market{LocationCode: loc, LanguageCode: prof.Language}, prof.Domain)
+		if err != nil {
+			return nil, err
+		}
+		return b.Files(), nil
 	}
 }
 

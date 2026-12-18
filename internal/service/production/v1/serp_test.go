@@ -21,14 +21,18 @@ func TestSERPReachesTheArticleDraft(t *testing.T) {
 		name    string
 		video   bool
 		serp    production.SERP
-		wantMD  bool
+		wantMD  bool // both files reach the draft
 		wantAsk bool // whether the briefing was asked for
 	}{
-		{name: "the ranking pages reach the article", serp: func(context.Context, uuid.UUID, string) (string, error) { return "# Search results\n1. **A**", nil }, wantMD: true, wantAsk: true},
-		{name: "a failed lookup drafts without them", serp: func(context.Context, uuid.UUID, string) (string, error) { return "", errors.New("budget") }, wantAsk: true},
-		{name: "nothing worth reading", serp: func(context.Context, uuid.UUID, string) (string, error) { return "", nil }, wantAsk: true},
+		{name: "the ranking pages reach the article", serp: func(context.Context, uuid.UUID, string) (map[string]string, error) {
+			return map[string]string{"serp.md": "# Search results\n1. **A**", "ranking-pages.md": "# The ranking pages, read\n## 1. A page"}, nil
+		}, wantMD: true, wantAsk: true},
+		{name: "a failed lookup drafts without them", serp: func(context.Context, uuid.UUID, string) (map[string]string, error) { return nil, errors.New("budget") }, wantAsk: true},
+		{name: "nothing worth reading", serp: func(context.Context, uuid.UUID, string) (map[string]string, error) { return nil, nil }, wantAsk: true},
 		{name: "no paid research configured"},
-		{name: "a video is not briefed", video: true, serp: func(context.Context, uuid.UUID, string) (string, error) { return "# Search results", nil }},
+		{name: "a video is not briefed", video: true, serp: func(context.Context, uuid.UUID, string) (map[string]string, error) {
+			return map[string]string{"serp.md": "# Search results"}, nil
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -40,7 +44,7 @@ func TestSERPReachesTheArticleDraft(t *testing.T) {
 			var asked []string
 			svc := f.hostWith(func(d *production.Deps) {
 				if tt.serp != nil {
-					d.SERP = func(ctx context.Context, ws uuid.UUID, kw string) (string, error) {
+					d.SERP = func(ctx context.Context, ws uuid.UUID, kw string) (map[string]string, error) {
 						asked = append(asked, kw)
 						return tt.serp(ctx, ws, kw)
 					}
@@ -71,6 +75,10 @@ func TestSERPReachesTheArticleDraft(t *testing.T) {
 			}
 			if tt.wantMD && !strings.Contains(string(serp), "**A**") {
 				t.Fatalf("serp.md = %s", serp)
+			}
+			pages, err := os.ReadFile(filepath.Join(dir, "sources", "ranking-pages.md"))
+			if got := err == nil; got != tt.wantMD || strings.Contains(string(brief), "sources/ranking-pages.md") != tt.wantMD {
+				t.Fatalf("ranking-pages.md present = %v (%v), pages %s", got, err, pages)
 			}
 			if (len(asked) > 0) != tt.wantAsk || (tt.wantAsk && asked[0] != "ruminasyon nedir") {
 				t.Fatalf("asked %v", asked)

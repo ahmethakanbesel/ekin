@@ -243,14 +243,15 @@ type Deps struct {
 	// Visibility is optional: without it visibility pipelines are refused.
 	Visibility Visibility
 	// SERP is optional: it returns the briefing on the pages that rank for a
-	// keyword, empty when there is none or the workspace has no paid research.
+	// keyword as markdown files by name (serp.md, ranking-pages.md), none when
+	// there is nothing to say or the workspace has no paid research.
 	SERP SERP
 	Log  *slog.Logger
 }
 
-// SERP looks up who ranks for a search keyword, as markdown an authoring agent
-// reads (the research service). A failed lookup leaves a draft without it.
-type SERP func(ctx context.Context, workspaceID uuid.UUID, keyword string) (string, error)
+// SERP looks up who ranks for a search keyword, as markdown files an authoring
+// agent reads (the research service). A failed lookup leaves a draft without them.
+type SERP func(ctx context.Context, workspaceID uuid.UUID, keyword string) (map[string]string, error)
 
 // NewService returns a Service.
 func NewService(cfg Config, d Deps) *Service {

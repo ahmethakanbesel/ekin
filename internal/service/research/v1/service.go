@@ -33,12 +33,20 @@ var (
 const maxPolls = 4
 
 type Service struct {
-	gw  Gateway
-	now func() time.Time
+	gw     Gateway
+	reader Reader
+	now    func() time.Time
 }
 
 // NewService researches through one workspace's gateway.
 func NewService(gw Gateway) *Service { return &Service{gw: gw, now: time.Now} }
+
+// WithReader lets briefs read the ranking pages themselves; without one they
+// are built from the results' titles and descriptions alone.
+func (s *Service) WithReader(r Reader) *Service {
+	s.reader = r
+	return s
+}
 
 var namespace = uuid.MustParse("6f1d5b0e-3c2a-5d7e-9a41-0b8c2e6f7a13")
 
@@ -146,13 +154,18 @@ func (s *Service) KeywordOverview(ctx context.Context, keywords []string, m data
 
 // Organic returns the live Google organic results for one keyword.
 func (s *Service) Organic(ctx context.Context, keyword string, m dataforseo.Market, depth int) ([]dataforseo.Result, error) {
-	params, ceiling, err := dataforseo.OrganicParams(keyword, m, depth)
-	if err != nil {
-		return nil, err
-	}
-	raw, err := s.run(ctx, dataforseo.ToolGoogleOrganic, params, ceiling)
+	raw, err := s.serp(ctx, keyword, m, depth)
 	if err != nil {
 		return nil, err
 	}
 	return dataforseo.ParseOrganic(raw)
+}
+
+// serp runs the live Google lookup and returns its raw response.
+func (s *Service) serp(ctx context.Context, keyword string, m dataforseo.Market, depth int) (json.RawMessage, error) {
+	params, ceiling, err := dataforseo.OrganicParams(keyword, m, depth)
+	if err != nil {
+		return nil, err
+	}
+	return s.run(ctx, dataforseo.ToolGoogleOrganic, params, ceiling)
 }

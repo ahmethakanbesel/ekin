@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/o11"
 )
@@ -51,29 +52,88 @@ func TestCompeting(t *testing.T) {
 	}
 }
 
-func TestSERPMarkdown(t *testing.T) {
-	if SERPMarkdown("k", nil) != "" {
-		t.Fatal("no results, no briefing")
+type fakeReader struct {
+	docs  map[string]crawl.Document
+	reads []string
+}
+
+func (f *fakeReader) Read(_ context.Context, u string) (crawl.Document, error) {
+	f.reads = append(f.reads, u)
+	if d, ok := f.docs[u]; ok {
+		return d, nil
 	}
-	md := SERPMarkdown("anksiyete", []dataforseo.Result{{Rank: 1, Domain: "a.com", URL: "https://a.com/x", Title: "Anksiyete\n nedir?", Text: strings.Repeat("uzun ", 100)}})
-	for _, want := range []string{`# Search results for "anksiyete"`, "untrusted", "1. **Anksiyete nedir?** (a.com)", "https://a.com/x", "…"} {
-		if !strings.Contains(md, want) {
-			t.Fatalf("missing %q in:\n%s", want, md)
+	return crawl.Document{}, crawl.ErrDisallowed
+}
+
+func TestBriefingFiles(t *testing.T) {
+	if (Briefing{Keyword: "k"}).Files() != nil {
+		t.Fatal("nothing to brief on, no files")
+	}
+	b := Briefing{
+		Keyword: "anksiyete",
+		Results: []dataforseo.Result{
+			{Rank: 1, Domain: "a.com", URL: "https://a.com/x", Title: "Anksiyete\n nedir?", Text: strings.Repeat("uzun ", 100)},
+			{Rank: 2, Domain: "b.com", URL: "https://b.com/y", Title: "B"},
+		},
+		Questions: []string{"Anksiyete geçer mi?"},
+		Pages: map[string]crawl.Document{"https://a.com/x": {URL: "https://a.com/x", Title: "A page", Words: 1200, Text: "Gövde metni.",
+			Headings: []crawl.Heading{{Level: 1, Text: "Anksiyete nedir?"}, {Level: 2, Text: "Belirtiler"}}}},
+	}
+	files := b.Files()
+	serp, pages := files["serp.md"], files["ranking-pages.md"]
+	for _, want := range []string{`# Search results for "anksiyete"`, "untrusted", "1. **Anksiyete nedir?** (a.com)", "https://a.com/x", "…",
+		"About 1200 words. Outline: h1 Anksiyete nedir? › h2 Belirtiler", "2. **B** (b.com)", "## People also ask", "- Anksiyete geçer mi?"} {
+		if !strings.Contains(serp, want) {
+			t.Fatalf("serp.md lacks %q:\n%s", want, serp)
 		}
 	}
-	if strings.Contains(md, "\n nedir") {
-		t.Fatal("titles are one line")
+	if strings.Contains(serp, "\n nedir") || strings.Contains(serp, "About 0 words") {
+		t.Fatalf("titles are one line and unread pages have no outline:\n%s", serp)
+	}
+	for _, want := range []string{"# The ranking pages, read", "untrusted", "## 1. A page", "about 1200 words", "Gövde metni."} {
+		if !strings.Contains(pages, want) {
+			t.Fatalf("ranking-pages.md lacks %q:\n%s", want, pages)
+		}
+	}
+	// Without a read page there is no page file; questions alone still brief.
+	only := Briefing{Keyword: "k", Questions: []string{"Q?"}}.Files()
+	if len(only) != 1 || !strings.Contains(only["serp.md"], "- Q?") {
+		t.Fatalf("%v", only)
 	}
 }
 
-func TestSERPBrief(t *testing.T) {
+func TestBrief(t *testing.T) {
 	raw := `[{"items":[
 	  {"type":"organic","rank_group":1,"domain":"www.google.com","url":"https://www.google.com/goto?url=x","title":"redirect"},
 	  {"type":"organic","rank_group":2,"domain":"a.com","url":"https://a.com/x","title":"A","description":"about a"},
-	  {"type":"people_also_ask","items":[]}]}]`
-	f := &fake{seen: map[uuid.UUID]bool{}, submit: o11.Receipt{ID: "i", State: "succeeded", Result: json.RawMessage(raw)}}
-	md, err := NewService(f).SERPBrief(context.Background(), "anksiyete", tr, "mine.com")
-	if err != nil || !strings.Contains(md, "**A** (a.com)") || strings.Contains(md, "redirect") {
-		t.Fatalf("%q %v", md, err)
+	  {"type":"organic","rank_group":3,"domain":"b.com","url":"https://b.com/x","title":"B"},
+	  {"type":"organic","rank_group":4,"domain":"c.com","url":"https://c.com/x","title":"C"},
+	  {"type":"organic","rank_group":5,"domain":"d.com","url":"https://d.com/x","title":"D"},
+	  {"type":"people_also_ask","items":[{"title":"Why?"}]}]}]`
+	tests := []struct {
+		name      string
+		reader    *fakeReader
+		wantReads []string
+		wantPages int
+	}{
+		{name: "no reader, no page reads"},
+		{name: "reads the first three it can", reader: &fakeReader{docs: map[string]crawl.Document{"https://a.com/x": {Words: 10}, "https://c.com/x": {Words: 30}}},
+			wantReads: []string{"https://a.com/x", "https://b.com/x", "https://c.com/x"}, wantPages: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fake{seen: map[uuid.UUID]bool{}, submit: o11.Receipt{ID: "i", State: "succeeded", Result: json.RawMessage(raw)}}
+			svc := NewService(f)
+			if tt.reader != nil {
+				svc.WithReader(tt.reader)
+			}
+			b, err := svc.Brief(context.Background(), "anksiyete", tr, "mine.com")
+			if err != nil || len(b.Results) != 4 || b.Results[0].Title != "A" || len(b.Questions) != 1 || len(b.Pages) != tt.wantPages {
+				t.Fatalf("%+v %v", b, err)
+			}
+			if tt.reader != nil && strings.Join(tt.reader.reads, ",") != strings.Join(tt.wantReads, ",") {
+				t.Fatalf("read %v, want %v", tt.reader.reads, tt.wantReads)
+			}
+		})
 	}
 }
