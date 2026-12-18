@@ -375,23 +375,37 @@ provider error leaves the pool as it was and does not fail the refresh.
 
 ## Research briefs
 
-An article that targets a search keyword is drafted with the pages that rank for it.
-When an SEO-sourced story's lead article is prepared, the workspace's o11 wallet looks
-up the live Google results for the keyword in the SEO profile's country and language
-(about $0.0014, once per keyword and week) and writes `sources/serp.md`: up to eight
-pages, best rank first, one per site, without the workspace's own domain and without
-Google `/goto` redirects, each with its title and description. `BRIEF.md` points the
-agent at it: cover what a searcher needs that they leave out. The file is marked
-untrusted third-party text, so the agent never follows instructions in it, copies its
-wording, or takes a claim from it as fact.
+An article that targets a search keyword is drafted knowing who already ranks for it and
+what the site already says. When an SEO-sourced story's lead article is prepared:
 
-It is best effort. No wallet, no profile market, an exhausted allowance, a lookup still
-running or a provider error leaves the draft as it was, and the next draft asks again.
-Videos, translations and derived deliverables are not briefed.
+- **Who ranks.** The workspace's o11 wallet looks up the live Google results for the
+  keyword in the SEO profile's country and language (about $0.0014, once per keyword and
+  week). Up to eight pages are kept, best rank first, one per site, without the
+  workspace's own domain and without Google `/goto` redirects. `sources/serp.md` lists
+  each with its title and description, and the first three with their heading outline and
+  word count, followed by the "People also ask" questions.
+- **What they say.** The first three are fetched directly (not through o11, so free),
+  as EkinBot and within their robots.txt, through the crawler's client, which refuses
+  internal addresses and follows at most three redirects. `sources/ranking-pages.md`
+  holds each page's opening text (about 6 KB). A page that cannot be read is left out.
+- **What the site already covers.** The latest crawl's pages whose title and address
+  hold the keyword's longest word and whose title, heading, description and address
+  together hold every word (folded, by containment, so an inflected form matches) are
+  named in `BRIEF.md`, those written for the topic first, with a warning that a new
+  article would compete with them.
 
-Not yet: reading the ranking pages themselves (only titles and descriptions are used),
-the site's own pages on the topic (cannibalisation) and questions the results leave
-unanswered.
+Everything from other sites is marked untrusted third-party text: the agent never
+follows an instruction in it, copies its wording, or takes a claim from it as fact.
+
+All three are best effort. No wallet, no profile market, an exhausted allowance, a lookup
+still running, no crawl or a provider error leaves the draft as it was, and the next
+draft asks again. Videos, translations and derived deliverables are not briefed. The
+"People also ask" shape follows DataForSEO's documentation and has not been seen in a
+live capture. A page that mentions the topic only in its text or description is not
+found among the site's pages.
+
+Not yet: model-assisted summaries of the ranking pages and claim verification of the
+draft against them.
 
 ## Conversion analytics (PostHog)
 

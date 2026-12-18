@@ -34,6 +34,7 @@ import (
 	defaultssvc "github.com/ahmethakanbesel/ekin/internal/service/defaults/v1"
 	knowledgesvc "github.com/ahmethakanbesel/ekin/internal/service/knowledge/v1"
 	librarysvc "github.com/ahmethakanbesel/ekin/internal/service/library/v1"
+	sitesvc "github.com/ahmethakanbesel/ekin/internal/service/site/v1"
 )
 
 // Job kinds.
@@ -211,6 +212,7 @@ type Service struct {
 	repos      Repositories
 	visibility Visibility
 	serp       SERP
+	related    Related
 	publishers map[pipelinedomain.Kind]Publisher
 	log        *slog.Logger
 	now        func() time.Time
@@ -246,8 +248,15 @@ type Deps struct {
 	// keyword as markdown files by name (serp.md, ranking-pages.md), none when
 	// there is nothing to say or the workspace has no paid research.
 	SERP SERP
-	Log  *slog.Logger
+	// Related is optional: it finds the site's own pages that already cover a
+	// keyword (the site service), so a new article takes another angle and links
+	// to them instead of competing with them.
+	Related Related
+	Log     *slog.Logger
 }
+
+// Related lists the site's pages that already cover a keyword, at most limit.
+type Related func(ctx context.Context, workspaceID uuid.UUID, keyword string, limit int) ([]sitesvc.Related, error)
 
 // SERP looks up who ranks for a search keyword, as markdown files an authoring
 // agent reads (the research service). A failed lookup leaves a draft without them.
@@ -284,7 +293,7 @@ func NewService(cfg Config, d Deps) *Service {
 	return &Service{
 		cfg: cfg, stories: d.Stories, pipelines: d.Pipelines, knowledge: d.Knowledge, jobs: d.Jobs, tx: d.Tx,
 		blobs: d.Blobs, agent: d.Agent, renderer: d.Renderer, notifier: notifier, dedupe: d.Dedupe, seo: d.SEO, templates: d.Templates, voices: d.Voices,
-		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
+		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
 	}
 }
 

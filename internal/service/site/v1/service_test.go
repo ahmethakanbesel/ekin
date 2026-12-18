@@ -495,3 +495,68 @@ func TestCompetitorChecks(t *testing.T) {
 		t.Fatalf("checking a removed competitor = %v", err)
 	}
 }
+
+func TestRelatedFindsPagesThatAlreadyCoverAKeyword(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SaveSite(ctx, f.ws, f.by, sitedomain.Settings{URL: root}); err != nil {
+		t.Fatal(err)
+	}
+	noindex := htmlPage("noindexed/ruminasyon-nedir", "Ruminasyon nedir?")
+	noindex.Noindex = true
+	broken := htmlPage("gone/ruminasyon-nedir", "Ruminasyon nedir?")
+	broken.Status = 404
+	// Its title and address hold neither word, so it is never a candidate.
+	inDescription := htmlPage("blog/zihin", "Zihin yorgunluğu")
+	inDescription.Description = "Ruminasyon nedir ve nasıl durdurulur?"
+	// Another page whose title holds the rarest word and whose description the other.
+	split := htmlPage("blog/dongu", "Ruminasyon döngüsü")
+	split.Description = "Nedir, nasıl bozulur?"
+	f.crawler.result = result(
+		htmlPage("blog/ruminasyon-nedir", "Ruminasyon Nedir? Belirtileri ve Tedavisi"),
+		htmlPage("blog/ruminasyon-ve-kaygi", "Ruminasyon ve kaygı"),
+		htmlPage("blog/anksiyete", "Anksiyete bozukluğu"),
+		inDescription, split, noindex, broken,
+		htmlPage("rumination", "Ruminasyonun nedirini anlamak"), // an inflected form still matches
+	)
+	if _, err := f.svc.SaveSite(ctx, f.ws, f.by, sitedomain.Settings{URL: root}); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.svc.RunCrawl(ctx, f.jobs.last(t))
+
+	tests := []struct {
+		name    string
+		keyword string
+		limit   int
+		want    []string // addresses, in order
+		targets []bool
+	}{
+		{name: "pages that target it come first", keyword: "ruminasyon nedir", limit: 10,
+			want:    []string{"blog/ruminasyon-nedir", "rumination", "blog/dongu"},
+			targets: []bool{true, true, false}},
+		{name: "folded and inflected", keyword: "RUMİNASYON NEDİR", limit: 10,
+			want:    []string{"blog/ruminasyon-nedir", "rumination", "blog/dongu"},
+			targets: []bool{true, true, false}},
+		{name: "a limit", keyword: "ruminasyon nedir", limit: 1, want: []string{"blog/ruminasyon-nedir"}, targets: []bool{true}},
+		{name: "every word must be covered", keyword: "ruminasyon tedavisi nedir", limit: 10, want: []string{"blog/ruminasyon-nedir"}, targets: []bool{true}},
+		{name: "unrelated", keyword: "uyku apnesi", limit: 10},
+		{name: "short words say nothing", keyword: "ve bir", limit: 10},
+		{name: "no keyword", keyword: "  ", limit: 10},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.svc.Related(ctx, f.ws, tt.keyword, tt.limit)
+			if err != nil || len(got) != len(tt.want) {
+				t.Fatalf("got %+v, %v; want %v", got, err, tt.want)
+			}
+			for i, r := range got {
+				if r.URL != root+tt.want[i] || r.Targets != tt.targets[i] {
+					t.Fatalf("[%d] %+v, want %s targets=%v", i, r, tt.want[i], tt.targets[i])
+				}
+			}
+		})
+	}
+	if none, err := f.svc.Related(ctx, id.New(), "ruminasyon nedir", 5); err != nil || len(none) != 0 {
+		t.Fatalf("a workspace without a site: %+v %v", none, err)
+	}
+}
