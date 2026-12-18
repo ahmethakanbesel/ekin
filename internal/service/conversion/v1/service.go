@@ -35,10 +35,10 @@ type SyncPayload struct {
 	WorkspaceID uuid.UUID `json:"workspaceId"`
 }
 
-const (
-	pageSize = 10000
-	maxPages = 20 // result pages per statement, so at most 200k rows
-)
+// rowCap is the most rows one statement may return. PostHog refuses OFFSET on
+// queries made with a personal API key, so a statement that reaches the cap is
+// split by days instead of paged.
+const rowCap = 10000
 
 // Querier runs HogQL against one PostHog project (internal/adapter/posthog).
 type Querier interface {
@@ -202,7 +202,7 @@ func (s *Service) Save(ctx context.Context, ws, by uuid.UUID, in Input) (Status,
 // a sync runs, over yesterday only.
 func (s *Service) verify(ctx context.Context, region, projectID, key string, goals []string) error {
 	day := conversiondomain.Day(s.now()).Add(-24 * time.Hour)
-	_, _, err := s.fetch(ctx, s.client(region, projectID, key), goals, day, day, 1)
+	_, _, err := s.fetch(ctx, s.client(region, projectID, key), goals, day, day, true)
 	var apiErr *posthog.Error
 	switch {
 	case err == nil:
@@ -283,7 +283,7 @@ func (s *Service) RunSync(ctx context.Context, p SyncPayload) error {
 		return jobdomain.Permanent(err)
 	}
 	snapshot := c.Snapshot()
-	pages, channels, err := s.fetch(ctx, s.client(c.Region(), c.ProjectID(), key), c.Goals(), start, end, maxPages)
+	pages, channels, err := s.fetch(ctx, s.client(c.Region(), c.ProjectID(), key), c.Goals(), start, end, false)
 	if err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -355,9 +355,9 @@ var (
 // fetch reads page rows (page views and goals per page and channel) and channel
 // rows (sessions and goals per channel, on AllPages) for the days start
 // through end.
-func (s *Service) fetch(ctx context.Context, q Querier, goals []string, start, end time.Time, pagesMax int) (pages, channels []conversiondomain.Raw, err error) {
+func (s *Service) fetch(ctx context.Context, q Querier, goals []string, start, end time.Time, verify bool) (pages, channels []conversiondomain.Raw, err error) {
 	for i, a := range []attribution{bySession, byEvent} {
-		pages, channels, err = s.fetchWith(ctx, q, goals, start, end, pagesMax, a)
+		pages, channels, err = s.fetchWith(ctx, q, goals, start, end, verify, a)
 		var apiErr *posthog.Error
 		if err == nil || !errors.As(err, &apiErr) || apiErr.Status != 400 || i == 1 {
 			return pages, channels, err
@@ -367,15 +367,15 @@ func (s *Service) fetch(ctx context.Context, q Querier, goals []string, start, e
 	return pages, channels, err
 }
 
-func (s *Service) fetchWith(ctx context.Context, q Querier, goals []string, start, end time.Time, pagesMax int, a attribution) (pages, channels []conversiondomain.Raw, err error) {
-	if pages, err = s.run(ctx, q, pageStatement(goals, start, end, a), pagesMax); err != nil {
+func (s *Service) fetchWith(ctx context.Context, q Querier, goals []string, start, end time.Time, verify bool, a attribution) (pages, channels []conversiondomain.Raw, err error) {
+	if pages, err = s.run(ctx, q, func(from, to time.Time) string { return pageStatement(goals, from, to, a) }, start, end, verify); err != nil {
 		return nil, nil, err
 	}
-	if channels, err = s.run(ctx, q, sessionStatement(start, end, a), pagesMax); err != nil {
+	if channels, err = s.run(ctx, q, func(from, to time.Time) string { return sessionStatement(from, to, a) }, start, end, verify); err != nil {
 		return nil, nil, err
 	}
 	if goals = safeGoals(goals); len(goals) > 0 {
-		more, err := s.run(ctx, q, goalStatement(goals, start, end, a), pagesMax)
+		more, err := s.run(ctx, q, func(from, to time.Time) string { return goalStatement(goals, from, to, a) }, start, end, verify)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -434,30 +434,40 @@ func safeGoals(goals []string) []string {
 	return out
 }
 
-// run pages through one statement. A statement whose rows reach the cap is an
-// error, not a silent truncation.
-func (s *Service) run(ctx context.Context, q Querier, statement string, pagesMax int) ([]conversiondomain.Raw, error) {
-	var out []conversiondomain.Raw
-	for page := range pagesMax {
-		res, err := q.Query(ctx, fmt.Sprintf("%s LIMIT %d OFFSET %d", statement, pageSize, page*pageSize))
+// run reads the statement for days start through end. A result that reaches
+// the row cap may be cut short, so its days are read again in two halves; one
+// day that still reaches the cap is an error, not a silent truncation. A
+// verification reads one result only.
+func (s *Service) run(ctx context.Context, q Querier, build func(from, to time.Time) string, start, end time.Time, verify bool) ([]conversiondomain.Raw, error) {
+	res, err := q.Query(ctx, fmt.Sprintf("%s LIMIT %d", build(start, end), rowCap))
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Rows) >= rowCap && !verify {
+		from, to := conversiondomain.Day(start), conversiondomain.Day(end)
+		if !to.After(from) {
+			return nil, fmt.Errorf("PostHog returned %d or more rows for %s", rowCap, from.Format(time.DateOnly))
+		}
+		mid := from.AddDate(0, 0, int(to.Sub(from).Hours()/24)/2)
+		head, err := s.run(ctx, q, build, from, mid, verify)
 		if err != nil {
 			return nil, err
 		}
-		for _, r := range res.Rows {
-			raw, err := parseRow(r)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, raw)
+		tail, err := s.run(ctx, q, build, mid.AddDate(0, 0, 1), to, verify)
+		if err != nil {
+			return nil, err
 		}
-		if len(res.Rows) < pageSize {
-			return out, nil
+		return append(head, tail...), nil
+	}
+	out := make([]conversiondomain.Raw, 0, len(res.Rows))
+	for _, r := range res.Rows {
+		raw, err := parseRow(r)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, raw)
 	}
-	if pagesMax == 1 {
-		return out, nil // verification reads one page only
-	}
-	return nil, fmt.Errorf("PostHog returned more than %d rows for one sync", pagesMax*pageSize)
+	return out, nil
 }
 
 // parseRow reads day, path, referrer, utm, event, count.

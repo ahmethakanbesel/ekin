@@ -29,6 +29,7 @@ type fakePostHog struct {
 	keys       []string
 	fail       error // returned for every statement
 	noSession  bool  // rejects session attribution with a 400
+	full       bool  // every result reaches the row cap
 }
 
 func cell(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
@@ -43,6 +44,17 @@ func (f *fakePostHog) query(_ string, stmt string) (posthog.Result, error) {
 	f.statements = append(f.statements, stmt)
 	if f.fail != nil {
 		return posthog.Result{}, f.fail
+	}
+	// PostHog refuses OFFSET on queries made with a personal API key.
+	if strings.Contains(stmt, "OFFSET") {
+		return posthog.Result{}, &posthog.Error{Status: 400, Detail: "OFFSET is not supported on queries made with a personal API key"}
+	}
+	if f.full {
+		rows := make([][]json.RawMessage, 10000)
+		for i := range rows {
+			rows[i] = row("2026-12-10", "/p", "", "", "$pageview", 1)
+		}
+		return posthog.Result{Rows: rows}, nil
 	}
 	if f.noSession && strings.Contains(stmt, "session.$entry") {
 		return posthog.Result{}, &posthog.Error{Status: 400, Detail: "unknown field session.$entry_referring_domain"}
@@ -304,5 +316,34 @@ func TestTriggerDue(t *testing.T) {
 	*f.now = f.now.Add(conversiondomain.SyncEvery)
 	if n, _ := f.svc.TriggerDue(ctx); n != 1 {
 		t.Fatalf("a day later: %d", n)
+	}
+}
+
+func TestSyncNeverPagesWithOffset(t *testing.T) {
+	f := newFixture(t)
+	f.connect(t)
+	f.ph.statements = nil
+	if err := f.sync(t); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range f.ph.statements {
+		if strings.Contains(s, "OFFSET") || !strings.Contains(s, "LIMIT 10000") {
+			t.Fatalf("statement must be capped without OFFSET: %s", s)
+		}
+	}
+}
+
+func TestSyncSplitsFullResultsByDay(t *testing.T) {
+	f := newFixture(t)
+	f.connect(t)
+	f.ph.statements = nil
+	f.ph.full = true
+	err := f.sync(t)
+	if err == nil || !strings.Contains(err.Error(), "rows for") {
+		t.Fatalf("a day that still fills the cap must fail, got %v", err)
+	}
+	// The window was halved until a single day, so several narrower statements ran.
+	if len(f.ph.statements) < 4 {
+		t.Fatalf("expected the window to be split, ran %d statements", len(f.ph.statements))
 	}
 }
