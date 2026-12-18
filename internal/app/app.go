@@ -33,6 +33,7 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/db"
 	settingsdomain "github.com/ahmethakanbesel/ekin/internal/domain/settings/v1"
 	analyticsrepo "github.com/ahmethakanbesel/ekin/internal/repository/analytics/v1"
+	conversionrepo "github.com/ahmethakanbesel/ekin/internal/repository/conversion/v1"
 	identityrepo "github.com/ahmethakanbesel/ekin/internal/repository/identity/v1"
 	jobrepo "github.com/ahmethakanbesel/ekin/internal/repository/job/v1"
 	knowledgerepo "github.com/ahmethakanbesel/ekin/internal/repository/knowledge/v1"
@@ -48,6 +49,7 @@ import (
 	visibilityrepo "github.com/ahmethakanbesel/ekin/internal/repository/visibility/v1"
 	workspacerepo "github.com/ahmethakanbesel/ekin/internal/repository/workspace/v1"
 	analyticssvc "github.com/ahmethakanbesel/ekin/internal/service/analytics/v1"
+	conversionsvc "github.com/ahmethakanbesel/ekin/internal/service/conversion/v1"
 	defaultssvc "github.com/ahmethakanbesel/ekin/internal/service/defaults/v1"
 	identitysvc "github.com/ahmethakanbesel/ekin/internal/service/identity/v1"
 	jobsvc "github.com/ahmethakanbesel/ekin/internal/service/job/v1"
@@ -67,6 +69,7 @@ import (
 	httptransport "github.com/ahmethakanbesel/ekin/internal/transport/http"
 	systemhandler "github.com/ahmethakanbesel/ekin/internal/transport/http/system/v1"
 	analyticsworker "github.com/ahmethakanbesel/ekin/internal/transport/job/analytics/v1"
+	conversionworker "github.com/ahmethakanbesel/ekin/internal/transport/job/conversion/v1"
 	knowledgeworker "github.com/ahmethakanbesel/ekin/internal/transport/job/knowledge/v1"
 	libraryworker "github.com/ahmethakanbesel/ekin/internal/transport/job/library/v1"
 	productionworker "github.com/ahmethakanbesel/ekin/internal/transport/job/production/v1"
@@ -103,6 +106,7 @@ type App struct {
 	seo        *seosvc.Service
 	site       *sitesvc.Service
 	analytics  *analyticssvc.Service
+	conversion *conversionsvc.Service
 	visibility *visibilitysvc.Service
 	templates  *templatesvc.Service
 	voices     *voicesvc.Service
@@ -174,6 +178,14 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 			return s.URL, err == nil
 		},
 		Log: log.With(slog.String("component", "analytics")),
+	})
+	conversion := conversionsvc.NewService(conversionsvc.Deps{
+		Repo: conversionrepo.NewSQLite(tx), Tx: tx, Box: box, Jobs: jobs,
+		Site: func(ctx context.Context, ws uuid.UUID) (string, bool) {
+			s, err := site.ChangeSite(ctx, ws)
+			return s.URL, err == nil
+		},
+		Log: log.With(slog.String("component", "conversion")),
 	})
 	visibility := visibilitysvc.NewService(visibilitysvc.Deps{
 		Repo: visibilityrepo.NewSQLite(tx), Tx: tx, Jobs: jobs, Agent: agent, WorkDir: cfg.Production.WorkDir,
@@ -250,6 +262,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		seo:        seo,
 		site:       site,
 		analytics:  analytics,
+		conversion: conversion,
 		visibility: visibility,
 		templates:  templates,
 		voices:     voices,
@@ -424,6 +437,7 @@ func (a *App) Serve(ctx context.Context) error {
 	go schedule.Run(ctx, a.pipelines, a.cfg.SchedulerTick, a.log.With(slog.String("component", "scheduler")))
 	go schedule.Run(ctx, a.site, a.cfg.SchedulerTick, a.log.With(slog.String("component", "site-scheduler")))
 	go schedule.Run(ctx, a.analytics, a.cfg.SchedulerTick, a.log.With(slog.String("component", "search-scheduler")))
+	go schedule.Run(ctx, a.conversion, a.cfg.SchedulerTick, a.log.With(slog.String("component", "conversion-scheduler")))
 	go schedule.Run(ctx, a.visibility, a.cfg.SchedulerTick, a.log.With(slog.String("component", "visibility-scheduler")))
 	go a.sweep(ctx)
 	go a.flushNotifications(ctx)
@@ -502,6 +516,7 @@ func (a *App) Work(ctx context.Context) error {
 	seoworker.Register(runner, a.seo)
 	siteworker.Register(runner, a.site)
 	analyticsworker.Register(runner, a.analytics)
+	conversionworker.Register(runner, a.conversion)
 	visibilityworker.Register(runner, a.visibility)
 	templateworker.Register(runner, a.templates)
 	voiceworker.Register(runner, a.voices)
