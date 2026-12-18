@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/openseo"
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
 	"github.com/ahmethakanbesel/ekin/internal/db/dbtest"
@@ -166,4 +169,71 @@ func TestNextFindsTheBestOfAPoolOfAnySize(t *testing.T) {
 		t.Fatalf("targeted next = %+v, %v", next, err)
 	}
 
+}
+
+type fakeMetrics struct {
+	rows  []dataforseo.KeywordMetrics
+	err   error
+	asked []string
+}
+
+func (f *fakeMetrics) KeywordOverview(_ context.Context, kw []string, m dataforseo.Market) ([]dataforseo.KeywordMetrics, error) {
+	f.asked = kw
+	if m.LocationCode != 2792 || m.LanguageCode != "tr" {
+		return nil, fmt.Errorf("market %+v", m)
+	}
+	return f.rows, f.err
+}
+
+func TestRefreshFillsMissingMetrics(t *testing.T) {
+	n := func(v int) *int { return &v }
+	tests := []struct {
+		name       string
+		metrics    *fakeMetrics
+		disabled   bool
+		wantVolume int
+		wantAsked  bool
+	}{
+		{"fills the pool", &fakeMetrics{rows: []dataforseo.KeywordMetrics{
+			{Keyword: "KAYGI NEDİR", Volume: n(9000), Difficulty: n(30), Intent: "informational"},
+			{Keyword: "unrelated", Volume: n(1)}}}, false, 9000, true},
+		{"provider error does not fail the refresh", &fakeMetrics{err: errors.New("boom")}, false, 0, true},
+		{"no wallet", &fakeMetrics{}, true, 0, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			_, tx := dbtest.Open(t)
+			w, _ := workspacedomain.New(id.New(), "ws", time.UTC, time.Now())
+			_ = workspacerepo.NewSQLite(tx).Create(ctx, w)
+			jobs := jobsvc.NewService(jobrepo.NewSQLite(tx), tx)
+			svc := seosvc.NewService(seorepo.NewSQLite(tx), settingsrepo.NewSQLite(tx), jobs, &noAgent{}, t.TempDir()).
+				WithResearch(func(context.Context) seosvc.Research { return &fakeResearch{} }).
+				WithMetrics(func(context.Context, uuid.UUID) seosvc.Metrics {
+					if tc.disabled {
+						return nil
+					}
+					return tc.metrics
+				})
+			prof := seodomain.Profile{Domain: "example.com", Country: "tr", Language: "tr", Topics: "kaygı", ProjectID: "p1", MaxDifficulty: 50}
+			if _, err := svc.SaveProfile(ctx, w.ID(), id.New(), prof); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Import(ctx, w.ID(), []seosvc.Item{{Keyword: "Kaygı nedir", Language: "tr", Difficulty: -1}}, "manual"); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.Refresh(ctx, seosvc.RefreshPayload{WorkspaceID: w.ID(), Count: 10}); err != nil {
+				t.Fatal(err)
+			}
+			if (len(tc.metrics.asked) > 0) != tc.wantAsked {
+				t.Fatalf("asked %v", tc.metrics.asked)
+			}
+			open, _, _ := svc.List(ctx, w.ID(), seosvc.Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}})
+			for _, o := range open {
+				if o.Keyword == "Kaygı nedir" && (o.Volume != tc.wantVolume || (tc.wantVolume > 0 && (o.Difficulty != 30 || o.Intent != "informational"))) {
+					t.Fatalf("%+v", o)
+				}
+			}
+		})
+	}
 }

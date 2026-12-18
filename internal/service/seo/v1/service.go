@@ -8,18 +8,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/openseo"
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
 	jobdomain "github.com/ahmethakanbesel/ekin/internal/domain/job/v1"
 	seodomain "github.com/ahmethakanbesel/ekin/internal/domain/seo/v1"
 	seorepo "github.com/ahmethakanbesel/ekin/internal/repository/seo/v1"
 	settingsrepo "github.com/ahmethakanbesel/ekin/internal/repository/settings/v1"
+	"github.com/ahmethakanbesel/ekin/pkg/fold"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
 )
 
@@ -51,9 +54,15 @@ type Research interface {
 	DomainKeywords(ctx context.Context, projectID, domain string, m openseo.Market) ([]openseo.Keyword, error)
 }
 
+// Metrics looks up paid keyword metrics for one workspace.
+type Metrics interface {
+	KeywordOverview(ctx context.Context, keywords []string, m dataforseo.Market) ([]dataforseo.KeywordMetrics, error)
+}
+
 // Service runs SEO use cases.
 type Service struct {
 	research func(ctx context.Context) Research
+	metrics  func(ctx context.Context, workspaceID uuid.UUID) Metrics
 	repo     seorepo.Repository
 	settings settingsrepo.Repository
 	jobs     Enqueuer
@@ -72,6 +81,13 @@ func NewService(repo seorepo.Repository, settings settingsrepo.Repository, jobs 
 // the host's Claude Code OpenSEO plugin.
 func (s *Service) WithResearch(research func(ctx context.Context) Research) *Service {
 	s.research = research
+	return s
+}
+
+// WithMetrics lets a refresh fill in volume and difficulty the pool is missing.
+// metrics returns nil for a workspace without a connected, funded wallet.
+func (s *Service) WithMetrics(metrics func(ctx context.Context, workspaceID uuid.UUID) Metrics) *Service {
+	s.metrics = metrics
 	return s
 }
 
@@ -297,6 +313,75 @@ func (s *Service) Refresh(ctx context.Context, p RefreshPayload) error {
 	if err != nil {
 		return err
 	}
+	if err := s.refresh(ctx, prof, p); err != nil {
+		return err
+	}
+	s.enrich(ctx, p.WorkspaceID, prof)
+	return nil
+}
+
+// enrichLimit bounds one step to about $0.03 (call fee plus per-keyword rate).
+const enrichLimit = 100
+
+// enrich asks for metrics of open opportunities that lack them. It is
+// best-effort: a missing wallet, an exhausted allowance or a provider error
+// leaves the pool as it was and never fails the refresh.
+func (s *Service) enrich(ctx context.Context, ws uuid.UUID, prof seodomain.Profile) {
+	if s.metrics == nil {
+		return
+	}
+	m := s.metrics(ctx, ws)
+	loc, ok := dataforseo.Locations[strings.ToUpper(prof.Country)]
+	if m == nil || !ok {
+		return
+	}
+	open, _, err := s.repo.List(ctx, ws, seorepo.Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}, Language: prof.Language})
+	if err != nil {
+		slog.WarnContext(ctx, "seo metrics: list opportunities", "err", err)
+		return
+	}
+	var (
+		todo   []seodomain.Opportunity
+		words  []string
+		lookup = map[string]int{}
+	)
+	for _, o := range open {
+		if !o.Unmeasured() || len(todo) == enrichLimit {
+			continue
+		}
+		lookup[fold.String(o.Keyword)] = len(todo)
+		todo, words = append(todo, o), append(words, o.Keyword)
+	}
+	if len(todo) == 0 {
+		return
+	}
+	rows, err := m.KeywordOverview(ctx, words, dataforseo.Market{LocationCode: loc, LanguageCode: prof.Language})
+	if err != nil {
+		slog.WarnContext(ctx, "seo metrics: keyword overview", "err", err)
+		return
+	}
+	for _, r := range rows {
+		i, ok := lookup[fold.String(r.Keyword)]
+		if !ok {
+			continue
+		}
+		o := todo[i]
+		volume, difficulty := -1, -1
+		if r.Volume != nil {
+			volume = *r.Volume
+		}
+		if r.Difficulty != nil {
+			difficulty = *r.Difficulty
+		}
+		if o.Measure(volume, difficulty, r.Intent, s.now()) {
+			if err := s.repo.SaveMetrics(ctx, o); err != nil {
+				slog.WarnContext(ctx, "seo metrics: save", "err", err)
+			}
+		}
+	}
+}
+
+func (s *Service) refresh(ctx context.Context, prof seodomain.Profile, p RefreshPayload) error {
 	if r := s.direct(ctx); r != nil {
 		return s.refreshDirect(ctx, r, prof, p)
 	}

@@ -180,3 +180,43 @@ func TestListPagesAndFilters(t *testing.T) {
 		})
 	}
 }
+
+// SaveMetrics changes the measured fields only, whatever the status, and never
+// resurrects or reassigns an opportunity.
+func TestSaveMetrics(t *testing.T) {
+	for name, open := range impls() {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			repo, ws := open(t)
+			o, err := seodomain.New(id.New(), ws, "kaygı nedir", "tr", 0, -1, "", "note", "manual", now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := repo.Add(ctx, o); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			story := id.New()
+			if err := o.Use(story, now); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.Save(ctx, o, seodomain.StatusOpen); err != nil {
+				t.Fatal(err)
+			}
+			stale := o // read while used; the status then changes
+			stale.Status, stale.StoryID = seodomain.StatusOpen, uuid.Nil
+			stale.Measure(900, 20, "informational", now.Add(time.Hour))
+			if err := repo.SaveMetrics(ctx, stale); err != nil {
+				t.Fatal(err)
+			}
+			got, err := repo.Get(ctx, ws, o.ID)
+			if err != nil || got.Volume != 900 || got.Difficulty != 20 || got.Intent != "informational" || got.Status != seodomain.StatusUsed || got.StoryID != story || got.Note != "note" {
+				t.Fatalf("%+v %v", got, err)
+			}
+			other := o
+			other.WorkspaceID = id.New()
+			if err := repo.SaveMetrics(ctx, other); !apperror.Is(err, apperror.NotFound) {
+				t.Fatalf("another workspace's save: %v", err)
+			}
+		})
+	}
+}

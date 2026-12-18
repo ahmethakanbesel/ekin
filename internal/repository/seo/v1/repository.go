@@ -58,6 +58,8 @@ type Repository interface {
 	// keyword, a dismissal undoing a use); otherwise Conflict.
 	Save(ctx context.Context, o seodomain.Opportunity, from seodomain.Status) error
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (seodomain.Opportunity, error)
+	// SaveMetrics stores o's volume, difficulty and intent whatever its status.
+	SaveMetrics(ctx context.Context, o seodomain.Opportunity) error
 	// List returns a page of the workspace's pool, open first then used
 	// then dismissed, best first (seodomain.Opportunity.Score) within
 	// each, and the cursor of the next page ("" after the last).
@@ -100,6 +102,19 @@ func (r *SQLite) Save(ctx context.Context, o seodomain.Opportunity, from seodoma
 			return err
 		}
 		return changed()
+	}
+	return nil
+}
+
+func (r *SQLite) SaveMetrics(ctx context.Context, o seodomain.Opportunity) error {
+	res, err := r.q.W(ctx).ExecContext(ctx, `UPDATE opportunities SET volume = ?, difficulty = ?, intent = ?, updated_at = ?
+		WHERE workspace_id = ? AND id = ?`,
+		o.Volume, o.Difficulty, o.Intent, timeutil.ToMillis(o.UpdatedAt), o.WorkspaceID.String(), o.ID.String())
+	if err != nil {
+		return fmt.Errorf("update opportunity metrics: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return apperror.New(apperror.NotFound, "opportunity not found")
 	}
 	return nil
 }
@@ -248,6 +263,18 @@ func (r *InMemory) Save(_ context.Context, o seodomain.Opportunity, from seodoma
 				return changed()
 			}
 			r.rows[i] = o
+			return nil
+		}
+	}
+	return apperror.New(apperror.NotFound, "opportunity not found")
+}
+
+func (r *InMemory) SaveMetrics(_ context.Context, o seodomain.Opportunity) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.rows {
+		if r.rows[i].WorkspaceID == o.WorkspaceID && r.rows[i].ID == o.ID {
+			r.rows[i].Volume, r.rows[i].Difficulty, r.rows[i].Intent, r.rows[i].UpdatedAt = o.Volume, o.Difficulty, o.Intent, o.UpdatedAt
 			return nil
 		}
 	}

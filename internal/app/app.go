@@ -156,8 +156,9 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		},
 		&github.Client{}, log.With(slog.String("component", "publishing")))
 	agent := dynamicAgent{settings: settings, base: claude.Runner{Bin: cfg.Production.ClaudeBin, Effort: cfg.Production.ClaudeEffort}}
+	wallet := usagesvc.NewConnections(settingsrepo.NewSQLite(tx), usagerepo.NewSQLite(tx), tx, box)
 	seo := seosvc.NewService(seorepo.NewSQLite(tx), settingsrepo.NewSQLite(tx), jobs, agent, cfg.Production.WorkDir).
-		WithResearch(openSEO(settings))
+		WithResearch(openSEO(settings)).WithMetrics(paidMetrics(wallet))
 	templates := templatesvc.NewService(templaterepo.NewSQLite(tx), jobs, agent, cfg.Production.WorkDir)
 	site := sitesvc.NewService(siterepo.NewSQLite(tx), tx, jobs, crawl.New(cfg.Crawl.AllowPrivate),
 		sitesvc.Config{Delay: cfg.Crawl.Delay}, log.With(slog.String("component", "site")))
@@ -244,7 +245,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		settings:   settings,
 		notify:     notify,
 		publishing: publishing,
-		wallet:     usagesvc.NewConnections(settingsrepo.NewSQLite(tx), usagerepo.NewSQLite(tx), tx, box),
+		wallet:     wallet,
 		seo:        seo,
 		site:       site,
 		analytics:  analytics,

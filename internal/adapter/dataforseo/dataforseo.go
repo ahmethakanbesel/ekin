@@ -38,8 +38,11 @@ type Market struct {
 	LanguageCode string
 }
 
-// Locations maps the workspace languages' usual countries to DataForSEO codes.
-var Locations = map[string]int{"tr": 2792, "us": 2840, "gb": 2826}
+// Locations maps country codes to DataForSEO location codes.
+var Locations = map[string]int{
+	"TR": 2792, "US": 2840, "GB": 2826, "DE": 2276, "FR": 2250, "NL": 2528, "CA": 2124, "AU": 2036,
+	"IE": 2372, "AZ": 2031, "CY": 2196, "AT": 2040, "CH": 2756, "BE": 2056, "SE": 2752, "ES": 2724, "IT": 2380,
+}
 
 // KeywordOverviewParams builds the call and its spending ceiling.
 func KeywordOverviewParams(keywords []string, m Market) (map[string]any, int64, error) {

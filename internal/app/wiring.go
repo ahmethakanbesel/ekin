@@ -31,8 +31,10 @@ import (
 	jobsvc "github.com/ahmethakanbesel/ekin/internal/service/job/v1"
 	notifysvc "github.com/ahmethakanbesel/ekin/internal/service/notify/v1"
 	productionsvc "github.com/ahmethakanbesel/ekin/internal/service/production/v1"
+	researchsvc "github.com/ahmethakanbesel/ekin/internal/service/research/v1"
 	seosvc "github.com/ahmethakanbesel/ekin/internal/service/seo/v1"
 	settingssvc "github.com/ahmethakanbesel/ekin/internal/service/settings/v1"
+	usagesvc "github.com/ahmethakanbesel/ekin/internal/service/usage/v1"
 	workspacesvc "github.com/ahmethakanbesel/ekin/internal/service/workspace/v1"
 	systemhandler "github.com/ahmethakanbesel/ekin/internal/transport/http/system/v1"
 	remoteworker "github.com/ahmethakanbesel/ekin/internal/transport/job/remote/v1"
@@ -293,6 +295,18 @@ func openSEO(settings *settingssvc.Service) func(ctx context.Context) seosvc.Res
 			return nil
 		}
 		return &openseo.Client{URL: c.OpenSEOURL, APIKey: c.OpenSEOAPIKey}
+	}
+}
+
+// paidMetrics returns the workspace's o11-backed keyword lookup, nil while it
+// has no connected wallet.
+func paidMetrics(wallet *usagesvc.Connections) func(context.Context, uuid.UUID) seosvc.Metrics {
+	return func(ctx context.Context, ws uuid.UUID) seosvc.Metrics {
+		gw, err := wallet.ForWorkspace(ctx, ws)
+		if err != nil {
+			return nil
+		}
+		return researchsvc.NewService(gw)
 	}
 }
 

@@ -117,6 +117,29 @@ func (o Opportunity) Score() float64 {
 	return s
 }
 
+// Measure fills in what a provider reports. A negative volume or difficulty and
+// an empty intent mean the provider gave none and keep what is there. It
+// reports whether anything changed.
+func (o *Opportunity) Measure(volume, difficulty int, intent string, now time.Time) bool {
+	changed := false
+	if volume >= 0 && volume != o.Volume {
+		o.Volume, changed = volume, true
+	}
+	if difficulty >= 0 && difficulty <= 100 && difficulty != o.Difficulty {
+		o.Difficulty, changed = difficulty, true
+	}
+	if intent = strings.TrimSpace(intent); intent != "" && o.Intent == "" {
+		o.Intent, changed = intent, true
+	}
+	if changed {
+		o.UpdatedAt = timeutil.Normalize(now)
+	}
+	return changed
+}
+
+// Unmeasured reports whether volume or difficulty is still unknown.
+func (o Opportunity) Unmeasured() bool { return o.Volume == 0 || o.Difficulty < 0 }
+
 // Use marks the opportunity taken by a story.
 func (o *Opportunity) Use(storyID uuid.UUID, now time.Time) error {
 	if o.Status != StatusOpen {
