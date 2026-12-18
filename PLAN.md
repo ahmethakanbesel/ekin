@@ -395,7 +395,8 @@ what the site already says. When an SEO-sourced story's lead article is prepared
   internal addresses and follows at most three redirects. `sources/ranking-pages.md`
   holds each page's opening text (about 6 KB), taken from the page's `<main>` or largest
   `<article>` when it has one, else from the body without short menu-like lines, link lists,
-  cookie, share, comment and sidebar blocks, hidden elements and repeated lines. A page that cannot be read is left out.
+  cookie, share, comment and sidebar blocks, hidden elements and repeated lines. A `<div>` with
+  no block inside it counts as a paragraph, since many sites write paragraphs that way. A page that cannot be read is left out.
 - **What the site already covers.** The latest crawl's pages whose title and address
   hold the keyword's longest word and whose title, heading, description and address
   together hold every word (folded, by containment, so an inflected form matches) are

@@ -182,6 +182,10 @@ func TestReadKeepsTheContentOnly(t *testing.T) {
 			<ul><li><a href="/a">Birinci bağlantı metni burada</a></li></ul>
 			<p>` + prose + `</p><div class="page-with-sidebar"><p>Sayfanın içinde yer alan gerçek bir paragraf burada.</p></div></body>`,
 			want: []string{prose, "gerçek bir paragraf"}, wantNot: []string{"Üye Girişi", "çerez", "Bülten", "Gizli", "bağlantı"}, words: 18},
+		{name: "text in bare divs, with a menu of divs beside it", body: `<body><div class="top"><div>Ana sayfa</div><div>Blog</div></div>
+			<div id="content"><div>` + prose + `</div><div>Ruminasyon günlük hayatta <b>uyku düzenini</b> ve <a href="/x">odaklanmayı</a> bozabilir.</div>
+			<div class="cookie-bar"><div>Çerezleri kabul ediyor musunuz, devam edin lütfen.</div></div></div></body>`,
+			want: []string{prose, "uyku düzenini ve odaklanmayı bozabilir"}, wantNot: []string{"Ana sayfa", "Çerezleri"}, words: 18},
 		{name: "a repeated line is kept once", body: `<body><p>` + prose + `</p><p>` + prose + `</p></body>`, want: []string{prose}, words: 10},
 	}
 	for _, tt := range tests {

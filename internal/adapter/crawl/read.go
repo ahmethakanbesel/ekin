@@ -156,6 +156,24 @@ func mainContent(root *html.Node) *html.Node {
 	return article
 }
 
+// blockAtoms are the elements that start a block of their own.
+var blockAtoms = map[atom.Atom]bool{
+	atom.Div: true, atom.Section: true, atom.P: true, atom.Ul: true, atom.Ol: true, atom.Li: true, atom.Table: true,
+	atom.Tr: true, atom.Td: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
+	atom.Blockquote: true, atom.Article: true, atom.Main: true, atom.Nav: true, atom.Header: true, atom.Footer: true,
+	atom.Aside: true, atom.Form: true, atom.Dl: true, atom.Dd: true, atom.Dt: true, atom.Pre: true, atom.Figure: true,
+}
+
+// hasBlock reports whether a block element has another block inside it.
+func hasBlock(n *html.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && (blockAtoms[c.DataAtom] || hasBlock(c)) {
+			return true
+		}
+	}
+	return false
+}
+
 // linkShare is the fraction of a node's text that sits inside links.
 func linkShare(n *html.Node) float64 {
 	total, linked := 0, 0
@@ -259,6 +277,13 @@ func readable(body []byte) Document {
 					addText(n)
 				}
 				return
+			case atom.Div, atom.Section, atom.Span, atom.Dd, atom.Dt:
+				// A block with no block inside it is a line of text, however
+				// the page wrote it: many sites use bare divs for paragraphs.
+				if !skip && !isNoise(n) && n != scope && !hasBlock(n) {
+					addText(n)
+					return
+				}
 			}
 			if n != scope && n.DataAtom != atom.Html && n.DataAtom != atom.Body && isNoise(n) {
 				return
