@@ -20,6 +20,14 @@ import (
 // PageView is PostHog's page view event.
 const PageView = "$pageview"
 
+// Session is the pseudo-event that counts distinct sessions: stored on
+// AllPages rows, per channel, where a session counts once however many pages it
+// viewed. Page rows count page views instead.
+const Session = "$session"
+
+// AllPages is the path of rows that cover the whole site.
+const AllPages = "*"
+
 // Sync bounds.
 const (
 	Backfill  = 90 * 24 * time.Hour
@@ -332,7 +340,11 @@ func Aggregate(raw []Raw, own string) []Row {
 		if r.Count <= 0 || r.Event == "" {
 			continue
 		}
-		row := Row{Date: Day(r.Date), Path: NormalizePath(r.Path), Channel: Classify(r.Referrer, r.UTMSource, own), Event: r.Event, Count: r.Count}
+		path := AllPages
+		if r.Path != AllPages {
+			path = NormalizePath(r.Path)
+		}
+		row := Row{Date: Day(r.Date), Path: path, Channel: Classify(r.Referrer, r.UTMSource, own), Event: r.Event, Count: r.Count}
 		k := rowKey{row.Date.Unix(), row.Path, row.Channel, row.Event}
 		if i, ok := idx[k]; ok {
 			out[i].Count += row.Count
@@ -351,25 +363,35 @@ type Total struct {
 	Count int
 }
 
-// Summary is what a channel or page did: its views, and each goal's count.
+// Summary is what a channel or page did: its views, the sessions behind them
+// (channel rows only), and each goal's count.
 type Summary struct {
-	Key   string
-	Views int
-	Goals map[string]int
+	Key      string
+	Views    int
+	Sessions int
+	Goals    map[string]int
 }
 
 // Conversions is the count of one goal.
 func (s Summary) Conversions(goal string) int { return s.Goals[goal] }
 
-// Rate is a goal's conversions per view, 0 without views.
-func (s Summary) Rate(goal string) float64 {
-	if s.Views == 0 {
-		return 0
+// Visits is what rates are taken against: sessions where known, else views.
+func (s Summary) Visits() int {
+	if s.Sessions > 0 {
+		return s.Sessions
 	}
-	return float64(s.Goals[goal]) / float64(s.Views)
+	return s.Views
 }
 
-// Summarize groups totals by key, most views first (then most conversions of
+// Rate is a goal's conversions per visit, 0 without visits.
+func (s Summary) Rate(goal string) float64 {
+	if s.Visits() == 0 {
+		return 0
+	}
+	return float64(s.Goals[goal]) / float64(s.Visits())
+}
+
+// Summarize groups totals by key, most visits first (then most conversions of
 // the first goal, then key). Only the listed goals are counted.
 func Summarize(totals []Total, goals []string) []Summary {
 	byKey := map[string]*Summary{}
@@ -383,6 +405,8 @@ func Summarize(totals []Total, goals []string) []Summary {
 		switch {
 		case t.Event == PageView:
 			s.Views += t.Count
+		case t.Event == Session:
+			s.Sessions += t.Count
 		case slices.Contains(goals, t.Event):
 			s.Goals[t.Event] += t.Count
 		}
@@ -393,8 +417,8 @@ func Summarize(totals []Total, goals []string) []Summary {
 	}
 	slices.SortFunc(out, func(a, b Summary) int {
 		switch {
-		case a.Views != b.Views:
-			return b.Views - a.Views
+		case a.Visits() != b.Visits():
+			return b.Visits() - a.Visits()
 		case len(goals) > 0 && a.Goals[goals[0]] != b.Goals[goals[0]]:
 			return b.Goals[goals[0]] - a.Goals[goals[0]]
 		}

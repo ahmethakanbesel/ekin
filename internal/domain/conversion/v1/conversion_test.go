@@ -170,3 +170,17 @@ func TestAggregateAndSummarize(t *testing.T) {
 		t.Fatalf("internal/zero views: %+v", sum[2])
 	}
 }
+
+func TestSummarizeUsesSessionsForRates(t *testing.T) {
+	totals := []Total{
+		{"chatgpt", PageView, 30}, {"chatgpt", Session, 10}, {"chatgpt", "signup", 2},
+		{"google", PageView, 100}, {"google", "signup", 5}, // no sessions known: views
+	}
+	sum := Summarize(totals, []string{"signup"})
+	if len(sum) != 2 || sum[0].Key != "google" || sum[0].Visits() != 100 || sum[1].Sessions != 10 || sum[1].Visits() != 10 {
+		t.Fatalf("%+v", sum)
+	}
+	if sum[1].Rate("signup") != 0.2 || sum[0].Rate("signup") != 0.05 {
+		t.Fatalf("rates %v %v", sum[1].Rate("signup"), sum[0].Rate("signup"))
+	}
+}
