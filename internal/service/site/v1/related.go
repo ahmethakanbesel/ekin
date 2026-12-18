@@ -65,8 +65,7 @@ func (s *Service) Related(ctx context.Context, ws uuid.UUID, keyword string, lim
 		out = append(out, Related{URL: p.URL, Title: p.Title, Words: p.Words, Targets: containsAll(head, words)})
 	}
 	slices.SortStableFunc(out, func(a, b Related) int {
-		switch {
-		case a.Targets != b.Targets:
+		if a.Targets != b.Targets {
 			if a.Targets {
 				return -1
 			}
