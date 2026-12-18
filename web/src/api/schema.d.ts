@@ -634,6 +634,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/integrations/posthog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getPostHog"];
+        /** @description Connects a PostHog Cloud project or changes the connection. PostHog is asked once whether the key can read the project before anything is stored. */
+        put: operations["savePostHog"];
+        post?: never;
+        /** @description Removes the connection and the counts kept from it. */
+        delete: operations["disconnectPostHog"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/integrations/posthog/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["syncPostHog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        /** @description Visits and goal conversions per traffic channel (AI assistants among them) and per page over the last days. */
+        get: operations["getConversionOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/search": {
         parameters: {
             query?: never;
@@ -2429,6 +2486,52 @@ export interface components {
             /** Format: date-time */
             lastSyncAt?: string;
             lastError?: string;
+        };
+        PostHog: {
+            connected: boolean;
+            /** @enum {string} */
+            region?: "eu" | "us";
+            projectId?: string;
+            /** @description Events counted as conversions. */
+            goals: string[];
+            /**
+             * Format: date
+             * @description The last day synced.
+             */
+            syncedThrough?: string;
+            /** Format: date-time */
+            lastSyncAt?: string;
+            lastError?: string;
+        };
+        PostHogUpdate: {
+            /** @enum {string} */
+            region: "eu" | "us";
+            projectId: string;
+            /** @description A personal API key with the query:read scope. Omit to keep the saved key. */
+            apiKey?: string;
+            goals: string[];
+        };
+        ConversionSummary: {
+            /** @description The channel or the page path. */
+            key: string;
+            views: number;
+            /** @description Distinct sessions; 0 for pages. */
+            sessions: number;
+            /** @description Conversions per goal event. */
+            goals: {
+                [key: string]: number;
+            };
+        };
+        ConversionOverview: {
+            connected: boolean;
+            goals: string[];
+            /** Format: date */
+            start?: string;
+            /** Format: date */
+            end?: string;
+            channels: components["schemas"]["ConversionSummary"][];
+            ai?: components["schemas"]["ConversionSummary"];
+            pages: components["schemas"]["ConversionSummary"][];
         };
         SearchConsoleProperty: {
             url: string;
@@ -4732,6 +4835,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchConsole"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPostHog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's PostHog connection; the key is never returned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostHog"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    savePostHog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostHogUpdate"];
+            };
+        };
+        responses: {
+            /** @description Saved; a sync is queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostHog"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    disconnectPostHog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    syncPostHog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A sync is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostHog"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getConversionOverview: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Overview; empty before the first sync. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionOverview"];
                 };
             };
             default: components["responses"]["Error"];

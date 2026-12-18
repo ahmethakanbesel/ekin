@@ -1085,6 +1085,76 @@ paths:
               schema: { $ref: "#/components/schemas/SearchConsole" }
         default: { $ref: "#/components/responses/Error" }
 
+  /workspaces/{workspaceId}/integrations/posthog:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      operationId: getPostHog
+      tags: [integrations]
+      responses:
+        "200":
+          description: The workspace's PostHog connection; the key is never returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PostHog" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: savePostHog
+      tags: [integrations]
+      description: >
+        Connects a PostHog Cloud project or changes the connection. PostHog is asked
+        once whether the key can read the project before anything is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PostHogUpdate" }
+      responses:
+        "200":
+          description: Saved; a sync is queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PostHog" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: disconnectPostHog
+      tags: [integrations]
+      description: Removes the connection and the counts kept from it.
+      responses:
+        "204": { description: Disconnected. }
+        default: { $ref: "#/components/responses/Error" }
+
+  /workspaces/{workspaceId}/integrations/posthog/sync:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      operationId: syncPostHog
+      tags: [integrations]
+      responses:
+        "202":
+          description: A sync is queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PostHog" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /workspaces/{workspaceId}/conversions:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    get:
+      operationId: getConversionOverview
+      tags: [integrations]
+      description: Visits and goal conversions per traffic channel (AI assistants among them) and per page over the last days.
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 90 } }
+      responses:
+        "200":
+          description: Overview; empty before the first sync.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversionOverview" }
+        default: { $ref: "#/components/responses/Error" }
+
   /workspaces/{workspaceId}/search:
     parameters:
       - $ref: "#/components/parameters/WorkspaceId"
@@ -3663,6 +3733,48 @@ components:
         syncedThrough: { type: string, format: date, description: The last day synced. }
         lastSyncAt: { type: string, format: date-time }
         lastError: { type: string }
+
+    PostHog:
+      type: object
+      required: [connected, goals]
+      properties:
+        connected: { type: boolean }
+        region: { type: string, enum: [eu, us] }
+        projectId: { type: string }
+        goals: { type: array, items: { type: string }, description: Events counted as conversions. }
+        syncedThrough: { type: string, format: date, description: The last day synced. }
+        lastSyncAt: { type: string, format: date-time }
+        lastError: { type: string }
+
+    PostHogUpdate:
+      type: object
+      required: [region, projectId, goals]
+      properties:
+        region: { type: string, enum: [eu, us] }
+        projectId: { type: string, maxLength: 12 }
+        apiKey: { type: string, writeOnly: true, maxLength: 4096, description: A personal API key with the query:read scope. Omit to keep the saved key. }
+        goals: { type: array, maxItems: 10, items: { type: string, maxLength: 100 } }
+
+    ConversionSummary:
+      type: object
+      required: [key, views, sessions, goals]
+      properties:
+        key: { type: string, description: The channel or the page path. }
+        views: { type: integer }
+        sessions: { type: integer, description: Distinct sessions; 0 for pages. }
+        goals: { type: object, additionalProperties: { type: integer }, description: Conversions per goal event. }
+
+    ConversionOverview:
+      type: object
+      required: [connected, goals, channels, pages]
+      properties:
+        connected: { type: boolean }
+        goals: { type: array, items: { type: string } }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        channels: { type: array, items: { $ref: "#/components/schemas/ConversionSummary" } }
+        ai: { $ref: "#/components/schemas/ConversionSummary" }
+        pages: { type: array, items: { $ref: "#/components/schemas/ConversionSummary" } }
 
     SearchConsoleProperty:
       type: object

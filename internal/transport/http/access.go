@@ -101,6 +101,12 @@ var workspaceActions = map[string]identitydomain.Action{
 	"SyncSearchConsole":           identitydomain.ActionEdit,
 	"GetSearchOverview":           identitydomain.ActionView,
 	"GetStorySearch":              identitydomain.ActionView,
+	// PostHog: owners connect it; everyone reads the figures.
+	"GetPostHog":            identitydomain.ActionView,
+	"SavePostHog":           identitydomain.ActionManage,
+	"DisconnectPostHog":     identitydomain.ActionManage,
+	"SyncPostHog":           identitydomain.ActionEdit,
+	"GetConversionOverview": identitydomain.ActionView,
 	// AI visibility: owners set the brand, models and cap; editors run it.
 	"GetVisibility":          identitydomain.ActionView,
 	"SaveVisibility":         identitydomain.ActionManage,

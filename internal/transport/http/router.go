@@ -23,6 +23,7 @@ import (
 	librarydomain "github.com/ahmethakanbesel/ekin/internal/domain/library/v1"
 	"github.com/ahmethakanbesel/ekin/internal/gen"
 	analyticssvc "github.com/ahmethakanbesel/ekin/internal/service/analytics/v1"
+	conversionsvc "github.com/ahmethakanbesel/ekin/internal/service/conversion/v1"
 	defaultssvc "github.com/ahmethakanbesel/ekin/internal/service/defaults/v1"
 	identitysvc "github.com/ahmethakanbesel/ekin/internal/service/identity/v1"
 	jobsvc "github.com/ahmethakanbesel/ekin/internal/service/job/v1"
@@ -38,6 +39,7 @@ import (
 	voicesvc "github.com/ahmethakanbesel/ekin/internal/service/voice/v1"
 	workspacesvc "github.com/ahmethakanbesel/ekin/internal/service/workspace/v1"
 	analyticshandler "github.com/ahmethakanbesel/ekin/internal/transport/http/analytics/v1"
+	conversionhandler "github.com/ahmethakanbesel/ekin/internal/transport/http/conversion/v1"
 	defaultshandler "github.com/ahmethakanbesel/ekin/internal/transport/http/defaults/v1"
 	identityhandler "github.com/ahmethakanbesel/ekin/internal/transport/http/identity/v1"
 	jobhandler "github.com/ahmethakanbesel/ekin/internal/transport/http/job/v1"
@@ -85,6 +87,7 @@ type Deps struct {
 	SEO        *seosvc.Service
 	Site       *sitesvc.Service
 	Analytics  *analyticssvc.Service
+	Conversion *conversionsvc.Service
 	Visibility *visibilitysvc.Service
 	Templates  *templatesvc.Service
 	Voices     *voicesvc.Service
@@ -104,23 +107,24 @@ type Deps struct {
 
 // Aliases give each embedded handler its own field name.
 type (
-	identities = identityhandler.Handler
-	workspaces = workspacehandler.Handler
-	pipelines  = pipelinehandler.Handler
-	jobs       = jobhandler.Handler
-	documents  = knowledgehandler.Handler
-	library    = libraryhandler.Handler
-	stories    = storyhandler.Handler
-	system     = systemhandler.Handler
-	publishing = publishinghandler.Handler
-	wallet     = usagehandler.Handler
-	seo        = seohandler.Handler
-	sites      = sitehandler.Handler
-	searches   = analyticshandler.Handler
-	visibility = visibilityhandler.Handler
-	templates  = templatehandler.Handler
-	voices     = voicehandler.Handler
-	defaults   = defaultshandler.Handler
+	identities  = identityhandler.Handler
+	workspaces  = workspacehandler.Handler
+	pipelines   = pipelinehandler.Handler
+	jobs        = jobhandler.Handler
+	documents   = knowledgehandler.Handler
+	library     = libraryhandler.Handler
+	stories     = storyhandler.Handler
+	system      = systemhandler.Handler
+	publishing  = publishinghandler.Handler
+	wallet      = usagehandler.Handler
+	seo         = seohandler.Handler
+	sites       = sitehandler.Handler
+	searches    = analyticshandler.Handler
+	conversions = conversionhandler.Handler
+	visibility  = visibilityhandler.Handler
+	templates   = templatehandler.Handler
+	voices      = voicehandler.Handler
+	defaults    = defaultshandler.Handler
 )
 
 // server stitches the per-context handlers into one StrictServerInterface.
@@ -138,6 +142,7 @@ type server struct {
 	*seo
 	*sites
 	*searches
+	*conversions
 	*visibility
 	*templates
 	*voices
@@ -167,23 +172,24 @@ func NewRouter(d Deps) (http.Handler, error) {
 		writeErr(w, r, apperror.New(apperror.Forbidden, "cross-origin request refused"))
 	}))
 	strict := gen.NewStrictHandlerWithOptions(server{
-		identities: identityhandler.New(d.Identity, cookies, public.String(), d.Inviter),
-		workspaces: workspacehandler.New(d.Workspaces),
-		pipelines:  pipelinehandler.New(d.Pipelines),
-		jobs:       jobhandler.New(d.Jobs),
-		documents:  knowledgehandler.New(d.Knowledge),
-		library:    libraryhandler.New(d.Library, storiesOf(d.Production)),
-		stories:    storyhandler.New(d.Production, d.Feed),
-		system:     d.System,
-		publishing: publishinghandler.New(d.Publishing),
-		wallet:     usagehandler.New(d.Wallet),
-		seo:        seohandler.New(d.SEO),
-		sites:      sitehandler.New(d.Site),
-		searches:   analyticshandler.New(d.Analytics, d.Production),
-		visibility: visibilityhandler.New(d.Visibility),
-		templates:  templatehandler.New(d.Templates),
-		voices:     voicehandler.New(d.Voices),
-		defaults:   defaultshandler.New(d.Defaults),
+		identities:  identityhandler.New(d.Identity, cookies, public.String(), d.Inviter),
+		workspaces:  workspacehandler.New(d.Workspaces),
+		pipelines:   pipelinehandler.New(d.Pipelines),
+		jobs:        jobhandler.New(d.Jobs),
+		documents:   knowledgehandler.New(d.Knowledge),
+		library:     libraryhandler.New(d.Library, storiesOf(d.Production)),
+		stories:     storyhandler.New(d.Production, d.Feed),
+		system:      d.System,
+		publishing:  publishinghandler.New(d.Publishing),
+		wallet:      usagehandler.New(d.Wallet),
+		seo:         seohandler.New(d.SEO),
+		sites:       sitehandler.New(d.Site),
+		searches:    analyticshandler.New(d.Analytics, d.Production),
+		conversions: conversionhandler.New(d.Conversion),
+		visibility:  visibilityhandler.New(d.Visibility),
+		templates:   templatehandler.New(d.Templates),
+		voices:      voicehandler.New(d.Voices),
+		defaults:    defaultshandler.New(d.Defaults),
 	}, []gen.StrictMiddlewareFunc{authenticate(d.Identity)}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeErr(w, r, apperror.Wrap(apperror.BadRequest, err, "malformed request"))

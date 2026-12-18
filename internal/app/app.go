@@ -407,6 +407,7 @@ func (a *App) Router() (http.Handler, error) {
 		SEO:         a.seo,
 		Site:        a.site,
 		Analytics:   a.analytics,
+		Conversion:  a.conversion,
 		Visibility:  a.visibility,
 		Templates:   a.templates,
 		Voices:      a.voices,

@@ -25,6 +25,7 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/extract"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/github"
+	"github.com/ahmethakanbesel/ekin/internal/adapter/posthog"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/youtube"
 	"github.com/ahmethakanbesel/ekin/internal/blob"
 	"github.com/ahmethakanbesel/ekin/internal/db/dbtest"
@@ -34,6 +35,7 @@ import (
 	storydomain "github.com/ahmethakanbesel/ekin/internal/domain/story/v1"
 	"github.com/ahmethakanbesel/ekin/internal/gen"
 	analyticsrepo "github.com/ahmethakanbesel/ekin/internal/repository/analytics/v1"
+	conversionrepo "github.com/ahmethakanbesel/ekin/internal/repository/conversion/v1"
 	identityrepo "github.com/ahmethakanbesel/ekin/internal/repository/identity/v1"
 	jobrepo "github.com/ahmethakanbesel/ekin/internal/repository/job/v1"
 	knowledgerepo "github.com/ahmethakanbesel/ekin/internal/repository/knowledge/v1"
@@ -47,6 +49,7 @@ import (
 	visibilityrepo "github.com/ahmethakanbesel/ekin/internal/repository/visibility/v1"
 	workspacerepo "github.com/ahmethakanbesel/ekin/internal/repository/workspace/v1"
 	analyticssvc "github.com/ahmethakanbesel/ekin/internal/service/analytics/v1"
+	conversionsvc "github.com/ahmethakanbesel/ekin/internal/service/conversion/v1"
 	defaultssvc "github.com/ahmethakanbesel/ekin/internal/service/defaults/v1"
 	identitysvc "github.com/ahmethakanbesel/ekin/internal/service/identity/v1"
 	jobsvc "github.com/ahmethakanbesel/ekin/internal/service/job/v1"
@@ -130,6 +133,10 @@ func newServer(t *testing.T) *server {
 		Repo: analyticsrepo.NewSQLite(tx), Tx: tx, Box: box, Jobs: jobs,
 		Google: func(context.Context) analyticssvc.Google { return fakeSearchConsole{} },
 	})
+	conversion := conversionsvc.NewService(conversionsvc.Deps{
+		Repo: conversionrepo.NewSQLite(tx), Tx: tx, Box: box, Jobs: jobs,
+		Client: func(string, string, string) conversionsvc.Querier { return emptyPostHog{} },
+	})
 	visibility := visibilitysvc.NewService(visibilitysvc.Deps{
 		Repo: visibilityrepo.NewSQLite(tx), Tx: tx, Jobs: jobs,
 		Asker: func(context.Context) visibilitysvc.Asker { return fakeModels{} },
@@ -139,6 +146,7 @@ func newServer(t *testing.T) *server {
 		Production: production,
 		Site:       site,
 		Analytics:  analytics,
+		Conversion: conversion,
 		Visibility: visibility,
 		Templates:  templates,
 		System:     systemhandler.New(settings, "default", "test", nil),
@@ -874,4 +882,62 @@ func TestWorkspaceWalletSettings(t *testing.T) {
 		t.Fatal(result)
 	}
 	c.call("PUT", path, input, 409, nil)
+}
+
+// emptyPostHog answers every statement with no rows: a project that exists and
+// has no events yet.
+type emptyPostHog struct{}
+
+func (emptyPostHog) Query(context.Context, string) (posthog.Result, error) {
+	return posthog.Result{}, nil
+}
+
+func TestPostHogConnection(t *testing.T) {
+	srv := newServer(t)
+	c := srv.signedIn(t, "first@example.com")
+	ws := c.workspace("first")
+	path := "/api/v1/workspaces/" + ws.Id.String() + "/integrations/posthog"
+	var st gen.PostHog
+	c.call("GET", path, nil, 200, &st)
+	if st.Connected || len(st.Goals) != 0 {
+		t.Fatal(st)
+	}
+	other := srv.signedIn(t, "second@example.com")
+	other.call("GET", path, nil, 404, nil)
+	other.call("PUT", path, map[string]any{"region": "eu", "projectId": "1", "apiKey": "k", "goals": []string{}}, 404, nil)
+	c.call("PUT", path, map[string]any{"region": "eu", "projectId": "1", "goals": []string{}}, 400, nil)                     // no key yet
+	c.call("PUT", path, map[string]any{"region": "eu", "projectId": "abc", "apiKey": "k", "goals": []string{}}, 400, nil)    // not a project ID
+	c.call("PUT", path, map[string]any{"region": "eu", "projectId": "1", "apiKey": "k", "goals": []string{"a'b"}}, 400, nil) // a goal that cannot sit in a query
+	c.call("PUT", path, map[string]any{"region": "asia", "projectId": "1", "apiKey": "k", "goals": []string{}}, 400, nil)    // not a region
+
+	var raw map[string]any
+	c.call("PUT", path, map[string]any{"region": "eu", "projectId": "123", "apiKey": "phx_secret", "goals": []string{"signup", "signup"}}, 200, &raw)
+	if _, leaked := raw["apiKey"]; leaked || raw["connected"] != true || raw["projectId"] != "123" || len(raw["goals"].([]any)) != 1 {
+		t.Fatal(raw)
+	}
+	c.call("GET", path, nil, 200, &st)
+	if !st.Connected || *st.Region != "eu" {
+		t.Fatal(st)
+	}
+	c.call("POST", path+"/sync", nil, 202, &st)
+
+	var o gen.ConversionOverview
+	c.call("GET", "/api/v1/workspaces/"+ws.Id.String()+"/conversions?days=28", nil, 200, &o)
+	if !o.Connected || o.Goals[0] != "signup" || len(o.Channels) != 0 || o.Ai == nil {
+		t.Fatal(o)
+	}
+	// An out-of-range window reads as the default 28 days.
+	var wide gen.ConversionOverview
+	c.call("GET", "/api/v1/workspaces/"+ws.Id.String()+"/conversions?days=500", nil, 200, &wide)
+	if wide.Start == nil || wide.End.Sub(wide.Start.Time) != 27*24*time.Hour {
+		t.Fatal(wide.Start, wide.End)
+	}
+	other.call("GET", "/api/v1/workspaces/"+ws.Id.String()+"/conversions", nil, 404, nil)
+
+	c.call("DELETE", path, nil, 204, nil)
+	c.call("GET", path, nil, 200, &st)
+	if st.Connected {
+		t.Fatal("still connected")
+	}
+	c.call("POST", path+"/sync", nil, 404, nil)
 }
