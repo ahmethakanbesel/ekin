@@ -143,7 +143,8 @@ func (c *Client) Properties(ctx context.Context, access string) ([]Property, err
 
 // Query asks for search analytics rows.
 type Query struct {
-	Start, End time.Time // dates, inclusive
+	GenerativeAI bool      // restrict web results to AI features; position is unavailable
+	Start, End   time.Time // dates, inclusive
 	// Dimensions are the row keys, e.g. ["date", "page"].
 	Dimensions []string
 	RowLimit   int // at most 25000
@@ -166,6 +167,9 @@ func (c *Client) Analytics(ctx context.Context, access, property string, q Query
 		"startDate": q.Start.Format(time.DateOnly), "endDate": q.End.Format(time.DateOnly),
 		"dimensions": q.Dimensions, "rowLimit": q.RowLimit, "startRow": q.StartRow, "type": "web",
 		"dataState": "all",
+	}
+	if q.GenerativeAI {
+		body["scope"] = "generativeAi"
 	}
 	var out struct {
 		Rows []Row `json:"rows"`

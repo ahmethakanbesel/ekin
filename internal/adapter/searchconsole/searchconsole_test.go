@@ -65,6 +65,12 @@ func TestFlow(t *testing.T) {
 	if !strings.Contains(path, "sc-domain:example.com") || query["startDate"] != "2026-10-01" || query["type"] != "web" {
 		t.Fatalf("query %s %v", path, query)
 	}
+	if _, ok := query["scope"]; ok {
+		t.Fatal("overall query unexpectedly scoped")
+	}
+	if _, err := c.Analytics(ctx, access, "sc-domain:example.com", searchconsole.Query{Start: day, End: day, Dimensions: []string{"date"}, GenerativeAI: true}); err != nil || query["scope"] != "generativeAi" {
+		t.Fatal(query, err)
+	}
 	if a, err := c.Access(ctx, refresh); err != nil || a != "a2" {
 		t.Fatalf("access = %q %v", a, err)
 	}
