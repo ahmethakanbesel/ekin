@@ -23,6 +23,7 @@ var _ Wallet = o11.Client{}
 // Disabled unless both a connection and a positive allowance are supplied.
 type Service struct {
 	ledger    repo.Repository
+	reserve   func(context.Context, uuid.UUID, usage.Reservation) error
 	workspace uuid.UUID
 	wallet    Wallet
 	limit     int64
@@ -30,7 +31,7 @@ type Service struct {
 }
 
 func NewService(ledger repo.Repository, workspace uuid.UUID, wallet Wallet, monthlyMicros int64) *Service {
-	return &Service{ledger: ledger, workspace: workspace, wallet: wallet, limit: monthlyMicros, now: time.Now}
+	return &Service{ledger: ledger, reserve: ledger.Reserve, workspace: workspace, wallet: wallet, limit: monthlyMicros, now: time.Now}
 }
 
 // Submit never reissues an existing request, including after an ambiguous
@@ -43,7 +44,7 @@ func (s *Service) Submit(ctx context.Context, request uuid.UUID, tool string, pa
 	if err != nil {
 		return o11.Receipt{}, err
 	}
-	if err := s.ledger.Reserve(ctx, s.workspace, h); err != nil {
+	if err := s.reserve(ctx, s.workspace, h); err != nil {
 		return o11.Receipt{}, err
 	}
 	r, err := s.wallet.Call(ctx, tool, s.key(request), params, ceiling)

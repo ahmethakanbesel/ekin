@@ -70,8 +70,14 @@ func TestWorkspaceWallet(t *testing.T) {
 	if err != nil || svc.wallet.(o11.Client).APIKey != key {
 		t.Fatal("rotation lost original credentials", err)
 	}
+	fake := &wallet{}
+	svc.wallet = fake
 	disconnected, err := c.Save(ctx, ws, actor, Update{Revision: updated.Revision, Disconnect: true})
 	if err != nil || disconnected.Configured || disconnected.Limit != 0 || disconnected.CardID != "" {
 		t.Fatal(disconnected, err)
 	}
+	if _, err := svc.Submit(ctx, id.New(), "search", nil, 1); !apperror.Is(err, apperror.StaleVersion) || fake.calls != 0 {
+		t.Fatalf("disconnected wallet submitted %d calls: %v", fake.calls, err)
+	}
+
 }

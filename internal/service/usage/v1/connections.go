@@ -10,6 +10,7 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/adapter/o11"
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
 	"github.com/ahmethakanbesel/ekin/internal/db"
+	usage "github.com/ahmethakanbesel/ekin/internal/domain/usage/v1"
 	settings "github.com/ahmethakanbesel/ekin/internal/repository/settings/v1"
 	repo "github.com/ahmethakanbesel/ekin/internal/repository/usage/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
@@ -98,6 +99,20 @@ func (c *Connections) ForWorkspace(ctx context.Context, ws uuid.UUID) (*Service,
 	}
 	svc := NewService(c.ledger, ws, wallet, v.Limit)
 	svc.now = c.now
+	// Serialize the credential revision check and reservation with Save. Never
+	// hold a database transaction open while waiting for an external response.
+	svc.reserve = func(ctx context.Context, workspace uuid.UUID, h usage.Reservation) error {
+		return c.tx.WithinTx(ctx, func(ctx context.Context) error {
+			current, err := c.load(ctx, workspace)
+			if err != nil {
+				return err
+			}
+			if current.Revision != v.Revision {
+				return apperror.New(apperror.StaleVersion, "reload the workspace wallet before submitting")
+			}
+			return c.ledger.Reserve(ctx, workspace, h)
+		})
+	}
 	return svc, nil
 }
 
