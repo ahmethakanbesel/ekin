@@ -1,3 +1,4 @@
+import { WalletCard } from "@/features/seo/wallet-card"
 import { LibrarySettingsCard } from "@/features/library/settings-card"
 import { OpenSeoCard } from "@/features/seo/openseo-card"
 import { SeoProfileCard } from "@/features/seo/profile-card"
@@ -25,6 +26,7 @@ export function SeoSection() {
       <SettingsSectionHeader section="seo" />
       <div className="grid gap-6">
         {canManage ? <OpenSeoCard /> : null}
+        {canManage ? <WalletCard /> : null}
         <SeoProfileCard />
       </div>
     </div>

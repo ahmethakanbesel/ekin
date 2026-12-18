@@ -29,6 +29,7 @@ export const keys = {
   searchOverview: (workspaceId: string, days: number) => ["workspaces", workspaceId, "search", days] as const,
   storySearch: (workspaceId: string, storyId: string) => ["workspaces", workspaceId, "search", "story", storyId] as const,
   seoProfile: (workspaceId: string) => ["workspaces", workspaceId, "seo"] as const,
+  wallet: (workspaceId: string) => ["workspaces", workspaceId, "seo", "o11"] as const,
   openSeo: (workspaceId: string) => ["workspaces", workspaceId, "seo", "openseo"] as const,
   opportunities: (workspaceId: string) => ["workspaces", workspaceId, "opportunities"] as const,
   opportunityList: (workspaceId: string, filter: Paged<{ status: OpportunityStatus | "all" }>) =>
