@@ -133,7 +133,7 @@ Not in scope yet: visitor identification, outreach, CRM sync, ads, A/B tests, ho
 | Change agent | Same `Agent` port, its own job kind (`change.draft`) so remote hybrid workers never take it. The work dir's `repo/` is the GitHub tarball of the branch's tip (no git remote, so no token on disk) or the local checkout's files, committed once locally as the base; the change is the diff against it. Allow-list: file tools plus `Bash(ekin tool build)` and `Bash(ekin tool diff)`, nothing else from the shell. The build command (site settings) runs in its own process group with a scrubbed environment (PATH, a HOME inside the work dir, CI=true) and a 15-minute limit; afterwards the repository is reset to its pre-build tree, so build output never enters the change. Ekin reruns the build itself when the agent's last passing build was on other edits. Revisions archive the work dir without `repo/`; another host rebuilds it from the base commit and the patch. A change may not touch `.github/` and is capped at 200 files and a 4 MB patch. |
 | Git publishing | GitHub Git Data API as today; pull-request mode adds a branch ref and `POST /pulls`. A change's pull request branches from the commit it was made on; a change committed to the branch is refused when the compare API shows someone changed one of its files since. Deletions are tree entries with a null SHA. A local checkout gets the patch applied (`git apply`), uncommitted. A `git` adapter for other hosts may follow. |
 | Search Console | The Google OAuth client already used for YouTube, connected separately with the `webmasters.readonly` scope; the refresh token is sealed like the channel's. An `analytics.sync` job on the io queue, due 24h after the last; it fetches `date × page` and `date × query` rows (25k per request, 100k per dimension) and replaces those days. A 4xx from Google is recorded on the connection and not retried until the next day. Pages match a publication's URL with or without a trailing slash; a change is measured on the pages of the findings it fixed. |
-| AI visibility models | OpenRouter (already a credential), so one key reaches several answer engines' models. Answers are kept for 90 days; mentions and citations for good. A `visibility.run` job on the io queue asks one call at a time and records each answer as it goes, so a retried job resumes; the cap counts the month's answers (failed calls too). Mentions are word-boundary matches in Go, not a model's judgement; the rank orders the brands by first mention. |
+| AI visibility models | OpenRouter (already a credential), so one key reaches several answer engines' models. Answers are kept for 90 days; mentions and citations for good. A `visibility.run` job on the io queue asks one call at a time and records each answer as it goes, so a retried job resumes; the cap counts the month's answers (failed calls too). Mentions are word-boundary matches in Go, not a model's judgement; the rank orders the brands by first mention. Models `o11/chatgpt-search` and `o11/gemini-search` ask the real ChatGPT and Gemini search (what a signed-out person sees) through the workspace's o11 wallet instead of OpenRouter; see Keyword metrics below. |
 | Notifications | In-app feed + SMTP digests (one email per person per flush, `EKIN_NOTIFY_EVERY`). Invitations are emailed when SMTP is set. |
 | Deployment | Dokploy, Compose type (needs `cpuset` / `cpu_shares`). Also runs natively on macOS. |
 
@@ -372,6 +372,19 @@ profile's language whose volume or difficulty is unknown (at most 100, about $0.
 get them from a keyword overview in the profile's country. It runs only when the
 workspace has a connected wallet, and a missing wallet, an exhausted allowance or a
 provider error leaves the pool as it was and does not fail the refresh.
+
+## ChatGPT and Gemini search
+
+A visibility check may list `o11/chatgpt-search` or `o11/gemini-search` as models. They
+call `dataforseo#ai/chatgpt-search` (web search forced) and `dataforseo#ai/gemini-search`
+for the prompt in the SEO profile's country and language, about $0.004 each, and need a
+funded o11 wallet; without one that answer fails with the reason and other models still
+run. An answer's text has images removed, and its citations are the engine's `sources`
+with `utm_*` parameters and text fragments dropped, each once. The call's request ID
+hashes workspace, run, prompt and engine, so a job retried while o11 is still working
+resumes the same paid call (`ErrPending`) and a finished answer is never bought twice.
+A wallet allowance that runs out stops the run as capped. These answers count against
+the check's monthly call cap like any other. They are not in the default models.
 
 ## Google AI performance
 
