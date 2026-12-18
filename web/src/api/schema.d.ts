@@ -730,6 +730,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/stories/{storyId}/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                storyId: string;
+            };
+            cookie?: never;
+        };
+        /** @description For each page a published article or change put live, its page views and goal events over the 28 days before against the days since. Empty without PostHog. */
+        get: operations["getStoryConversions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/visibility": {
         parameters: {
             query?: never;
@@ -2579,6 +2599,25 @@ export interface components {
             through: string;
             before: components["schemas"]["SearchTotals"];
             after: components["schemas"]["SearchTotals"];
+        };
+        PageConversions: {
+            url: string;
+            /**
+             * Format: date-time
+             * @description When it went live.
+             */
+            at: string;
+            /**
+             * Format: date
+             * @description The last day synced.
+             */
+            through: string;
+            before: components["schemas"]["ConversionSummary"];
+            after: components["schemas"]["ConversionSummary"];
+            /** @description Days the before figures cover. */
+            beforeDays: number;
+            /** @description Days the since figures cover; 0 when it went live after the last synced day. */
+            afterDays: number;
         };
         StoryFinding: {
             /** Format: uuid */
@@ -5004,6 +5043,33 @@ export interface operations {
                 content: {
                     "application/json": {
                         pages: components["schemas"]["PageSearch"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getStoryConversions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                storyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        goals: string[];
+                        pages: components["schemas"]["PageConversions"][];
                     };
                 };
             };

@@ -12,14 +12,20 @@ import (
 	conversiondomain "github.com/ahmethakanbesel/ekin/internal/domain/conversion/v1"
 	"github.com/ahmethakanbesel/ekin/internal/gen"
 	conversionsvc "github.com/ahmethakanbesel/ekin/internal/service/conversion/v1"
+	productionsvc "github.com/ahmethakanbesel/ekin/internal/service/production/v1"
 	"github.com/ahmethakanbesel/ekin/internal/transport/http/principal"
 )
 
 // Handler serves PostHog and the conversion overview.
-type Handler struct{ svc *conversionsvc.Service }
+type Handler struct {
+	svc     *conversionsvc.Service
+	stories *productionsvc.Service
+}
 
 // New returns a Handler.
-func New(svc *conversionsvc.Service) *Handler { return &Handler{svc: svc} }
+func New(svc *conversionsvc.Service, stories *productionsvc.Service) *Handler {
+	return &Handler{svc: svc, stories: stories}
+}
 
 func wire(s conversionsvc.Status) gen.PostHog {
 	out := gen.PostHog{Connected: s.Connected, Goals: append([]string{}, s.Goals...)}
@@ -122,4 +128,29 @@ func timePtr(t time.Time) *time.Time {
 		return nil
 	}
 	return &t
+}
+
+func (h *Handler) GetStoryConversions(ctx context.Context, req gen.GetStoryConversionsRequestObject) (gen.GetStoryConversionsResponseObject, error) {
+	st, err := h.stories.Get(ctx, req.WorkspaceId, req.StoryId)
+	if err != nil {
+		return nil, err
+	}
+	var live []conversionsvc.Published
+	for _, p := range st.LivePages() {
+		live = append(live, conversionsvc.Published{URL: p.URL, At: p.At})
+	}
+	perf, err := h.svc.Performance(ctx, req.WorkspaceId, live)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.GetStoryConversions200JSONResponse{Goals: []string{}, Pages: make([]gen.PageConversions, 0, len(perf))}
+	for _, p := range perf {
+		out.Goals = append(out.Goals[:0], p.Goals...)
+		before, after := summaries([]conversiondomain.Summary{p.Before}), summaries([]conversiondomain.Summary{p.After})
+		out.Pages = append(out.Pages, gen.PageConversions{
+			Url: p.URL, At: p.At, Through: openapi_types.Date{Time: p.Through},
+			Before: before[0], After: after[0], BeforeDays: p.BeforeDays, AfterDays: p.AfterDays,
+		})
+	}
+	return out, nil
 }

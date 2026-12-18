@@ -101,6 +101,7 @@ var workspaceActions = map[string]identitydomain.Action{
 	"SyncSearchConsole":           identitydomain.ActionEdit,
 	"GetSearchOverview":           identitydomain.ActionView,
 	"GetStorySearch":              identitydomain.ActionView,
+	"GetStoryConversions":         identitydomain.ActionView,
 	// PostHog: owners connect it; everyone reads the figures.
 	"GetPostHog":            identitydomain.ActionView,
 	"SavePostHog":           identitydomain.ActionManage,

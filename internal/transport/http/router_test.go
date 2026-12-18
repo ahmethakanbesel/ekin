@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/google/uuid"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -940,4 +941,13 @@ func TestPostHogConnection(t *testing.T) {
 		t.Fatal("still connected")
 	}
 	c.call("POST", path+"/sync", nil, 404, nil)
+}
+
+func TestStoryConversionsNeedAStoryInTheWorkspace(t *testing.T) {
+	srv := newServer(t)
+	c := srv.signedIn(t, "first@example.com")
+	ws := c.workspace("first")
+	path := "/api/v1/workspaces/" + ws.Id.String() + "/stories/" + uuid.NewString() + "/conversions"
+	c.call("GET", path, nil, 404, nil)
+	srv.signedIn(t, "second@example.com").call("GET", path, nil, 404, nil)
 }

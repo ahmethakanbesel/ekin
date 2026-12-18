@@ -1200,6 +1200,35 @@ paths:
                     items: { $ref: "#/components/schemas/PageSearch" }
         default: { $ref: "#/components/responses/Error" }
 
+  /workspaces/{workspaceId}/stories/{storyId}/conversions:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - name: storyId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getStoryConversions
+      tags: [stories]
+      description: >
+        For each page a published article or change put live, its page views
+        and goal events over the 28 days before against the days since. Empty
+        without PostHog.
+      responses:
+        "200":
+          description: Pages.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [goals, pages]
+                properties:
+                  goals: { type: array, items: { type: string } }
+                  pages:
+                    type: array
+                    items: { $ref: "#/components/schemas/PageConversions" }
+        default: { $ref: "#/components/responses/Error" }
+
   /workspaces/{workspaceId}/visibility:
     parameters:
       - $ref: "#/components/parameters/WorkspaceId"
@@ -3829,6 +3858,18 @@ components:
         through: { type: string, format: date, description: The last day synced. }
         before: { $ref: "#/components/schemas/SearchTotals" }
         after: { $ref: "#/components/schemas/SearchTotals" }
+
+    PageConversions:
+      type: object
+      required: [url, at, through, before, after, beforeDays, afterDays]
+      properties:
+        url: { type: string }
+        at: { type: string, format: date-time, description: When it went live. }
+        through: { type: string, format: date, description: The last day synced. }
+        before: { $ref: "#/components/schemas/ConversionSummary" }
+        after: { $ref: "#/components/schemas/ConversionSummary" }
+        beforeDays: { type: integer, description: Days the before figures cover. }
+        afterDays: { type: integer, description: Days the since figures cover; 0 when it went live after the last synced day. }
 
     StoryFinding:
       type: object

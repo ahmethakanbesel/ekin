@@ -185,7 +185,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 		seo:         seohandler.New(d.SEO),
 		sites:       sitehandler.New(d.Site),
 		searches:    analyticshandler.New(d.Analytics, d.Production),
-		conversions: conversionhandler.New(d.Conversion),
+		conversions: conversionhandler.New(d.Conversion, d.Production),
 		visibility:  visibilityhandler.New(d.Visibility),
 		templates:   templatehandler.New(d.Templates),
 		voices:      voicehandler.New(d.Voices),
