@@ -338,7 +338,7 @@ open opportunities of this workspace and language until the batch is full or
 the pool runs out. Existing pipelines keep their previous selection behaviour.
 
 Workspace managers configure sealed o11 keys, card IDs and allowances in
-Settings › SEO. Scheduled research remains disabled. The client uses the hosted
+Settings › SEO. The client uses the hosted
 wallet's HTTP call operation with a per-call ceiling, platform credentials and
 an idempotency key. Each workspace's service needs its own connection and
 explicit monthly allowance. The SQLite ledger counts money in integer micro-USD
@@ -351,6 +351,27 @@ inspect the provider's tool schemas and available markets. Reconcile lost
 responses by idempotency key before issuing new work.
 The caller must keep a stable request UUID across retries. Validate live wallet
 and tool response contracts with a capped pilot before scheduling.
+
+## Keyword metrics
+
+`internal/adapter/dataforseo` builds parameters for, and parses results of, two o11
+tools: `dataforseo#labs/keyword-overview` (async) and `dataforseo.google.serp.organic`.
+o11 captures no output schema for either; the parsers follow DataForSEO's format and
+are tested against responses captured live on 2026-12-18 (`testdata/`). A keyword the
+provider does not know comes back without rows and is billed nothing; a keyword with no
+volume stays unknown, never zero. Organic results for some queries are Google
+`/goto?url=` redirects and cannot name a ranking page.
+
+`internal/service/research` submits through the workspace's ledger-guarded wallet. Its
+request ID hashes the tool, the parameters and the ISO week, so repeating a lookup in
+the same week reads the earlier result instead of paying twice, and a lookup whose
+response was lost is reported (`ErrInDoubt`), never reissued.
+
+Every `seo.refresh` ends with a best-effort metrics step: open opportunities in the
+profile's language whose volume or difficulty is unknown (at most 100, about $0.03)
+get them from a keyword overview in the profile's country. It runs only when the
+workspace has a connected wallet, and a missing wallet, an exhausted allowance or a
+provider error leaves the pool as it was and does not fail the refresh.
 
 ## Google AI performance
 
