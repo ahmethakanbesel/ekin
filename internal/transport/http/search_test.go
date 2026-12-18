@@ -31,6 +31,9 @@ func (fakeSearchConsole) Properties(context.Context, string) ([]searchconsole.Pr
 	return []searchconsole.Property{{URL: "sc-domain:example.com", Permission: "siteOwner"}}, nil
 }
 func (fakeSearchConsole) Analytics(_ context.Context, _, _ string, q searchconsole.Query) ([]searchconsole.Row, error) {
+	if q.GenerativeAI {
+		return []searchconsole.Row{{Keys: []string{q.End.Format(time.DateOnly)}, Clicks: 2, Impressions: 10}}, nil
+	}
 	var rows []searchconsole.Row
 	for d := q.Start; !d.After(q.End); d = d.Add(24 * time.Hour) {
 		key := "https://example.com/pricing"

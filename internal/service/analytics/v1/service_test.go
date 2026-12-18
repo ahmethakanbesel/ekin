@@ -29,6 +29,7 @@ import (
 type fakeGoogle struct {
 	mu      sync.Mutex
 	queries []searchconsole.Query
+	failAI  bool
 	fail    error
 	refresh string
 }
@@ -56,6 +57,12 @@ func (g *fakeGoogle) Analytics(_ context.Context, _, _ string, q searchconsole.Q
 		return nil, g.fail
 	}
 	g.queries = append(g.queries, q)
+	if q.GenerativeAI {
+		if g.failAI {
+			return nil, errors.New("scope unavailable")
+		}
+		return []searchconsole.Row{{Keys: []string{q.End.Format(time.DateOnly)}, Clicks: 3, Impressions: 12}}, nil
+	}
 	var rows []searchconsole.Row
 	for d := q.Start; !d.After(q.End); d = d.Add(24 * time.Hour) {
 		clicks := 2.0
@@ -179,6 +186,10 @@ func TestConnectSyncAndReport(t *testing.T) {
 		t.Fatalf("overview = %+v %v", o, err)
 	}
 
+	if o.GenerativeAI == nil || o.GenerativeAI.Clicks != 3 || o.GenerativeAI.Impressions != 12 || o.GenerativeAI.CTR() != 0.25 {
+		t.Fatalf("AI totals: %+v", o.GenerativeAI)
+	}
+	f.google.failAI = true
 	// A day later only the last days are fetched again.
 	*f.clock = f.clock.Add(24 * time.Hour)
 	if n, _ := f.svc.TriggerDue(ctx); n != 1 {
@@ -193,6 +204,10 @@ func TestConnectSyncAndReport(t *testing.T) {
 		t.Fatalf("second window %v–%v", q.Start, q.End)
 	}
 
+	o, err = f.svc.Overview(ctx, f.ws, 7, 5)
+	if err != nil || o.Current.Clicks != 42 || o.GenerativeAI != nil {
+		t.Fatalf("AI failure should leave overall reporting available: %+v %v", o, err)
+	}
 	// Google refusing (revoked access) is recorded and not retried.
 	*f.clock = f.clock.Add(24 * time.Hour)
 	f.google.fail = &searchconsole.Error{Status: 403, Message: "User does not have sufficient permission"}

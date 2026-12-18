@@ -188,8 +188,9 @@ func Rehydrate(sn Snapshot) (*Connection, error) {
 type Dimension string
 
 const (
-	DimPage  Dimension = "page"
-	DimQuery Dimension = "query"
+	DimAIDaily Dimension = "ai_daily" // one property total per date, no position
+	DimPage    Dimension = "page"
+	DimQuery   Dimension = "query"
 )
 
 // Metric is one day's search figures for a page or a query.

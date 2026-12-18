@@ -351,7 +351,7 @@ func (s *Service) RunSync(ctx context.Context, p SyncPayload) error {
 		return nil
 	}
 	property := c.Property()
-	pages, queries, err := s.fetch(ctx, c, start, end)
+	pages, queries, ai, err := s.fetch(ctx, c, start, end)
 	if err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -378,6 +378,11 @@ func (s *Service) RunSync(ctx context.Context, p SyncPayload) error {
 		if err := s.repo.ReplaceMetrics(ctx, p.WorkspaceID, analyticsdomain.DimQuery, start, end, queries); err != nil {
 			return err
 		}
+		if ai != nil {
+			if err := s.repo.ReplaceMetrics(ctx, p.WorkspaceID, analyticsdomain.DimAIDaily, aiStart(end), end, ai); err != nil {
+				return err
+			}
+		}
 		c.Synced(end, s.now())
 		return s.repo.PutConnection(ctx, c)
 	})
@@ -402,10 +407,10 @@ func (s *Service) record(ctx context.Context, ws uuid.UUID, property string, fn 
 	}
 }
 
-func (s *Service) fetch(ctx context.Context, c *analyticsdomain.Connection, start, end time.Time) (pages, queries []analyticsdomain.Metric, err error) {
+func (s *Service) fetch(ctx context.Context, c *analyticsdomain.Connection, start, end time.Time) (pages, queries, ai []analyticsdomain.Metric, err error) {
 	access, err := s.access(ctx, c)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	get := func(dim analyticsdomain.Dimension) ([]analyticsdomain.Metric, error) {
 		var out []analyticsdomain.Metric
@@ -434,12 +439,51 @@ func (s *Service) fetch(ctx context.Context, c *analyticsdomain.Connection, star
 		return out, nil
 	}
 	if pages, err = get(analyticsdomain.DimPage); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if queries, err = get(analyticsdomain.DimQuery); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return pages, queries, nil
+	// A single property-level row per date keeps this optional report bounded
+	// and backfills existing connections without re-fetching every page.
+	ai = s.fetchAI(ctx, access, c.Property(), end)
+	return pages, queries, ai, ctx.Err()
+}
+
+func aiStart(end time.Time) time.Time {
+	start := end.AddDate(0, 0, -89)
+	first := time.Date(2026, 5, 18, 0, 0, 0, 0, time.UTC)
+	if start.Before(first) {
+		return first
+	}
+	return start
+}
+
+// A nil result leaves the previous report intact on a scope-specific failure.
+// Materialize empty dates only on a successful response so missing coverage
+// cannot turn into a reported zero.
+func (s *Service) fetchAI(ctx context.Context, access, property string, end time.Time) []analyticsdomain.Metric {
+	start := aiStart(end)
+	if end.Before(start) {
+		return nil
+	}
+	rows, err := s.google(ctx).Analytics(ctx, access, property, searchconsole.Query{Start: start, End: end, Dimensions: []string{"date"}, GenerativeAI: true, RowLimit: 100})
+	if err != nil {
+		return nil
+	}
+	days := map[string]searchconsole.Row{}
+	for _, row := range rows {
+		if len(row.Keys) != 1 {
+			return nil
+		}
+		days[row.Keys[0]] = row
+	}
+	var metrics []analyticsdomain.Metric
+	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
+		row := days[d.Format(time.DateOnly)]
+		metrics = append(metrics, analyticsdomain.Metric{Date: d, Key: property, Clicks: int(row.Clicks), Impressions: int(row.Impressions)})
+	}
+	return metrics
 }
 
 // Move thresholds for the digest: a week against the week before.
@@ -487,6 +531,7 @@ type KeyTotals = analyticsrepo.KeyTotals
 // Overview is the workspace's search figures over a window and the one
 // before it.
 type Overview struct {
+	GenerativeAI      *analyticsdomain.Totals
 	Start, End        time.Time
 	Current, Previous analyticsdomain.Totals
 	Pages, Queries    []KeyTotals
@@ -515,6 +560,14 @@ func (s *Service) Overview(ctx context.Context, ws uuid.UUID, days, top int) (Ov
 	o.Previous = analyticsdomain.Sum(ms, prevEnd.Add(-span), prevEnd)
 	if o.Pages, err = s.repo.Top(ctx, ws, analyticsdomain.DimPage, o.Start, o.End, top); err != nil {
 		return o, err
+	}
+	ai, err := s.repo.Metrics(ctx, ws, analyticsdomain.DimAIDaily, nil, o.Start, o.End)
+	if err != nil {
+		return o, err
+	}
+	if len(ai) == days {
+		totals := analyticsdomain.Sum(ai, o.Start, o.End)
+		o.GenerativeAI = &totals
 	}
 	o.Queries, err = s.repo.Top(ctx, ws, analyticsdomain.DimQuery, o.Start, o.End, top)
 	return o, err
