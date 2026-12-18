@@ -28,6 +28,7 @@ type Connections struct {
 	now      func() time.Time
 }
 
+// NewConnections uses the installation's secret box to protect workspace keys.
 func NewConnections(store settings.Repository, ledger repo.Repository, tx db.TxManager, box *secretbox.Box) *Connections {
 	return &Connections{settings: store, ledger: ledger, tx: tx, box: box, now: time.Now, check: func(ctx context.Context, c o11.Client) error {
 		_, err := c.Balance(ctx)
@@ -49,9 +50,10 @@ type Status struct {
 }
 
 type Update struct {
-	APIKey, CardID, Revision string
-	Limit                    int64
-	Disconnect               bool
+	APIKey           string `json:"-"`
+	CardID, Revision string
+	Limit            int64
+	Disconnect       bool
 }
 
 func connectionKey(ws uuid.UUID) string { return "o11:" + ws.String() }

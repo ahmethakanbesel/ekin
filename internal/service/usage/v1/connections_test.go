@@ -81,3 +81,10 @@ func TestWorkspaceWallet(t *testing.T) {
 	}
 
 }
+
+func TestWalletUpdateOmitsSecret(t *testing.T) {
+	raw, err := json.Marshal(Update{APIKey: "private-key"})
+	if err != nil || strings.Contains(string(raw), "private-key") {
+		t.Fatal("wallet update must never serialize its key")
+	}
+}

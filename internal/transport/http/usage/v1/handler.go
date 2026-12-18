@@ -11,6 +11,7 @@ import (
 
 type Handler struct{ svc *usage.Connections }
 
+// New returns a wallet settings handler.
 func New(c *usage.Connections) *Handler { return &Handler{svc: c} }
 
 func wire(s usage.Status) gen.WalletSettings {
