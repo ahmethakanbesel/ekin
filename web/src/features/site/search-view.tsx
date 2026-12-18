@@ -71,6 +71,28 @@ export function SearchView({ root }: { root: string }) {
       ) : overview.data.current && overview.data.previous ? (
         <>
           <Stats current={overview.data.current} previous={overview.data.previous} />
+          <section aria-label={t.aiTitle} className="grid gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2">
+            <div>
+              <h3 className="font-medium">{t.aiTitle}</h3>
+              <p className="text-sm text-muted-foreground">{t.aiHint}</p>
+            </div>
+            {overview.data.generativeAi ? (
+              <dl className="grid grid-cols-3 gap-3">
+                {[
+                  [t.clicks, formatInteger(overview.data.generativeAi.clicks)],
+                  [t.impressions, formatInteger(overview.data.generativeAi.impressions)],
+                  [t.ctr, percent(ctr(overview.data.generativeAi))],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="tabular text-lg font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t.aiUnavailable}</p>
+            )}
+          </section>
           <div className="grid gap-6 xl:grid-cols-2">
             <KeyTable title={t.topPages} rows={overview.data.pages} render={(k) => shortURL(k, root)} link />
             <KeyTable title={t.topQueries} rows={overview.data.queries} render={(k) => k} />
@@ -81,7 +103,7 @@ export function SearchView({ root }: { root: string }) {
   )
 }
 
-const ctr = (x: SearchTotals) => (x.impressions ? x.clicks / x.impressions : 0)
+const ctr = (x: Pick<SearchTotals, "clicks" | "impressions">) => (x.impressions ? x.clicks / x.impressions : 0)
 
 function Stats({ current, previous }: { current: SearchTotals; previous: SearchTotals }) {
   const items = [
