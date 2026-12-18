@@ -144,7 +144,7 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
   return (
     <div className="grid gap-6">
       <CrawlStatus overview={o} />
-      {o.lastDoneCrawl ? (
+      {
         <section className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <Tabs
@@ -152,7 +152,10 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
               onValueChange={(next) =>
                 void navigate({
                   search:
-                    next === "pages" || next === "search" || next === "conversions" || next === "competitors"
+                    next === "pages" ||
+                    next === "search" ||
+                    next === "conversions" ||
+                    next === "competitors"
                       ? { view: next }
                       : {},
                   replace: true,
@@ -163,11 +166,18 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
                 <TabsTrigger value="findings">{t.tabs.findings}</TabsTrigger>
                 <TabsTrigger value="pages">{t.tabs.pages}</TabsTrigger>
                 <TabsTrigger value="search">{t.tabs.search}</TabsTrigger>
-                <TabsTrigger value="conversions">{t.tabs.conversions}</TabsTrigger>
-                <TabsTrigger value="competitors">{t.tabs.competitors}</TabsTrigger>
+                <TabsTrigger value="conversions">
+                  {t.tabs.conversions}
+                </TabsTrigger>
+                <TabsTrigger value="competitors">
+                  {t.tabs.competitors}
+                </TabsTrigger>
               </TabsList>
             </Tabs>
-            {view === "search" || view === "conversions" || view === "competitors" ? null : view === "findings" ? (
+            {view === "search" ||
+            view === "conversions" ||
+            view === "competitors" ||
+            !o.lastDoneCrawl ? null : view === "findings" ? (
               <Tabs
                 value={status}
                 onValueChange={(next) =>
@@ -236,6 +246,10 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
             <ConversionsView />
           ) : view === "competitors" ? (
             <CompetitorsView />
+          ) : !o.lastDoneCrawl ? (
+            <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+              {t.crawl.never}
+            </p>
           ) : view === "findings" ? (
             <FindingsView overview={o} status={status} />
           ) : (
@@ -247,7 +261,7 @@ function SiteBody({ overview: o }: { overview: SiteOverview }) {
             />
           )}
         </section>
-      ) : null}
+      }
     </div>
   )
 }
