@@ -736,7 +736,7 @@ func (s *Service) auditDraft(ctx context.Context, st *storydomain.Story, d *stor
 	if err != nil {
 		return ""
 	}
-	in := AuditInput{Title: a.Title, Description: a.Description, Body: a.Body, Keyword: st.Brief().Keyword, Sources: readSources(dir)}
+	in := AuditInput{Title: a.Title, Description: a.Description, Body: a.Body, Keyword: st.Brief().Keyword, Sources: readSources(dir), TargetWords: d.Article().Words()}
 	if s.sites != nil {
 		if site, err := s.sites.ChangeSite(ctx, st.WorkspaceID()); err == nil {
 			if u, err := url.Parse(site.URL); err == nil {

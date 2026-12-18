@@ -53,6 +53,12 @@ func TestAuditArticle(t *testing.T) {
 			in.Body = "Ruminasyon nedir? " + long
 			in.Related = nil
 		}, want: []string{"no subheadings"}},
+		{name: "within the length asked for", edit: func(in *production.AuditInput) { lengthCase(in, 800, 900) }},
+		{name: "much shorter than asked", edit: func(in *production.AuditInput) { lengthCase(in, 650, 900) },
+			want: []string{"The article is 650 words; the brief asked for about 900."}},
+		{name: "much longer than asked", edit: func(in *production.AuditInput) { lengthCase(in, 1200, 900) },
+			want: []string{"The article is 1200 words; the brief asked for about 900."}},
+		{name: "no target, no length check", edit: func(in *production.AuditInput) { lengthCase(in, 300, 0) }},
 		{name: "no keyword, no keyword checks", edit: func(in *production.AuditInput) { in.Keyword, in.Title = "", "Başka" }},
 		{name: "mailto and anchors are not links to check", edit: func(in *production.AuditInput) {
 			in.Body += " [yaz](mailto:a@b.com) [üst](#top) [ara](tel:123)"
@@ -77,3 +83,9 @@ func TestAuditArticle(t *testing.T) {
 }
 
 const openingWordsForTest = 160
+
+// lengthCase makes the body about n words, with a subheading so only length is in question.
+func lengthCase(in *production.AuditInput, n, target int) {
+	in.Body = "Ruminasyon nedir? Kısa bir giriş.\n\n## Başlık\n\n" + strings.Repeat("kelime ", n-6)
+	in.Related, in.TargetWords = nil, target
+}

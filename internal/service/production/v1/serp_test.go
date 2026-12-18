@@ -175,6 +175,8 @@ func TestArticleDraftIsAuditedForTheReviewer(t *testing.T) {
 				"- Links to none of the site's pages on this topic (such as https://acme.com/blog/x)", "- gone.example/a does not load (HTTP 404)."},
 			wantNot: []string{"made-up.example/study does not load"},
 			probed:  []string{"https://made-up.example/study", "https://gone.example/a"}},
+		{name: "a draft far off the length asked for says so", tail: strings.Repeat(" uzun", 400),
+			want: []string{"words; the brief asked for about 900."}},
 		{name: "a draft with nothing to say has only the agent's notes", tail: "", wantNot: []string{"Ekin's checks:\n- Links"}, want: []string{"done"}},
 	}
 	for _, tt := range tests {

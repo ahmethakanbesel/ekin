@@ -19,6 +19,8 @@ type AuditInput struct {
 	Sources string
 	// Own is the site's host; links to it, and relative links, are internal.
 	Own string
+	// TargetWords is the length the brief asked for; 0 skips the length check.
+	TargetWords int
 	// Related are the addresses of the site's pages that already cover the keyword.
 	Related []string
 }
@@ -29,6 +31,9 @@ const (
 	// maxLinkFindings bounds how many unsourced links one audit names.
 	maxLinkFindings = 5
 	minKeywordWord  = 3
+	// lengthSlack is how far an article's length may stray from the brief's, in
+	// percent, before the reviewer is told. Drafting fails outright much further out.
+	lengthSlack = 20
 )
 
 var (
@@ -71,6 +76,12 @@ func AuditArticle(in AuditInput) []string {
 	}
 	if len(in.Related) > 0 && !linksTo(internal, in.Related) {
 		out = append(out, fmt.Sprintf("Links to none of the site's pages on this topic (such as %s).", in.Related[0]))
+	}
+	if in.TargetWords > 0 {
+		words := countWords(stripMarkdownNoise(in.Body))
+		if words*100 < in.TargetWords*(100-lengthSlack) || words*100 > in.TargetWords*(100+lengthSlack) {
+			out = append(out, fmt.Sprintf("The article is %d words; the brief asked for about %d.", words, in.TargetWords))
+		}
 	}
 	if n := len(mdImage.FindAllString(in.Body, -1)); n > 0 {
 		out = append(out, fmt.Sprintf("%d image(s) have no alt text.", n))

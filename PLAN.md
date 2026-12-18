@@ -424,7 +424,9 @@ a draft; they tell the reviewer where to look:
   through the crawler's client, which refuses internal addresses);
 - the target keyword missing from the title, the opening 150 words or the description;
 - no link to any of the site's pages that already cover the topic;
-- images without alt text, and a long article with no subheadings.
+- images without alt text, and a long article with no subheadings;
+- a length more than 20% off the words the brief asked for (drafting itself fails only
+  below 60% or above 160%, so this catches the quiet misses).
 
 The self-review editor, when enabled, still checks claims against `sources/`, which now
 holds the ranking pages.
