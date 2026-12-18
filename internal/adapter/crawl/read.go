@@ -157,3 +157,28 @@ func readable(body []byte) Document {
 	}
 	return doc
 }
+
+// Probe reports the status a web address finally answers, following up to three
+// redirects, without reading its body or consulting robots.txt: it checks that
+// a link someone cites exists. A page that fails to answer returns the error.
+func (c *Crawler) Probe(ctx context.Context, rawURL string) (int, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return 0, fmt.Errorf("crawl: invalid address %q", rawURL)
+	}
+	for hop := 0; hop <= maxRedirect; hop++ {
+		r, err := c.get(ctx, u.String(), func(http.Header) bool { return false }, 0)
+		if err != nil {
+			return 0, err
+		}
+		if r.status < 300 || r.status >= 400 || r.location == "" {
+			return r.status, nil
+		}
+		next, err := u.Parse(r.location)
+		if err != nil || (next.Scheme != "http" && next.Scheme != "https") || next.Host == "" {
+			return r.status, nil
+		}
+		u = next
+	}
+	return 0, fmt.Errorf("crawl: too many redirects from %s", rawURL)
+}

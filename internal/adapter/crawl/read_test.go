@@ -120,3 +120,34 @@ func TestReadCutsLongText(t *testing.T) {
 		t.Fatalf("len %d words %d err %v", len(doc.Text), doc.Words, err)
 	}
 }
+
+func TestProbe(t *testing.T) {
+	srv := readSite(t)
+	tests := []struct {
+		name    string
+		path    string
+		want    int
+		wantErr bool
+	}{
+		{name: "a page", path: "/a", want: 200},
+		{name: "a redirect to a page", path: "/go", want: 200},
+		{name: "a missing page", path: "/nope", want: 404},
+		{name: "a file, not read", path: "/pdf", want: 200},
+		{name: "a redirect loop", path: "/loop", wantErr: true},
+		{name: "robots.txt does not matter to a link check", path: "/private/a", want: 200},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := crawl.New(true).Probe(context.Background(), srv.URL+tt.path)
+			if (err != nil) != tt.wantErr || got != tt.want {
+				t.Fatalf("got %d, %v; want %d (error %v)", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+	if _, err := crawl.New(false).Probe(context.Background(), srv.URL+"/a"); !errors.Is(err, crawl.ErrPrivateAddress) {
+		t.Fatalf("an internal address was probed: %v", err)
+	}
+	if _, err := crawl.New(true).Probe(context.Background(), "ftp://x/y"); err == nil {
+		t.Fatal("a non-web address was probed")
+	}
+}
