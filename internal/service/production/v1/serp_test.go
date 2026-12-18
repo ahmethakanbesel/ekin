@@ -156,3 +156,76 @@ func TestRelatedPagesReachTheArticleBrief(t *testing.T) {
 		})
 	}
 }
+
+func TestArticleDraftIsAuditedForTheReviewer(t *testing.T) {
+	tests := []struct {
+		name    string
+		tail    string
+		related []sitesvc.Related
+		probe   map[string]int // status per probed address; absent answers 200
+		want    []string
+		wantNot []string
+		probed  []string
+	}{
+		{name: "findings reach the revision's notes", tail: " Bkz. [x](https://made-up.example/study) [y](https://gone.example/a).",
+			related: []sitesvc.Related{{URL: "https://acme.com/blog/x", Title: "X", Words: 900}},
+			probe:   map[string]int{"https://gone.example/a": 404},
+			want: []string{"done\n\nEkin's checks:\n- Links to made-up.example/study, which is in none of the sources",
+				"- Links to gone.example/a, which is in none of the sources", `"ruminasyon nedir" is missing from the title, the opening, the description`,
+				"- Links to none of the site's pages on this topic (such as https://acme.com/blog/x)", "- gone.example/a does not load (HTTP 404)."},
+			wantNot: []string{"made-up.example/study does not load"},
+			probed:  []string{"https://made-up.example/study", "https://gone.example/a"}},
+		{name: "a draft with nothing to say has only the agent's notes", tail: "", wantNot: []string{"Ekin's checks:\n- Links"}, want: []string{"done"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFixture(t)
+			f.agent.articleTail = tt.tail
+			if _, err := f.seo.Import(ctx, f.ws, []seosvc.Item{{Keyword: "ruminasyon nedir", Language: "tr", Volume: 2400}}, "manual"); err != nil {
+				t.Fatal(err)
+			}
+			var probed []string
+			svc := f.hostWith(func(d *production.Deps) {
+				d.Related = func(context.Context, uuid.UUID, string, int) ([]sitesvc.Related, error) { return tt.related, nil }
+				d.Links = func(_ context.Context, address string) (int, error) {
+					probed = append(probed, address)
+					if status, ok := tt.probe[address]; ok {
+						return status, nil
+					}
+					return 200, nil
+				}
+			})
+			a, _ := pipelinedomain.NewArticleSpec(900, nil)
+			outputs, _ := pipelinedomain.NewOutputs(nil, &a, "")
+			source, _ := pipelinedomain.NewSEOSource("Arama yapan yetişkinlere eğitici içerik.")
+			p, err := f.pipelines.Create(ctx, f.ws, pipelinedomain.Definition{Name: "SEO", Language: pipelinedomain.Turkish, Outputs: outputs, Source: source})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.pipelines.RunNow(ctx, f.ws, p.ID(), 1); err != nil {
+				t.Fatal(err)
+			}
+			f.drainOn(t, svc)
+			st := f.story(t)
+			revs, err := f.svc.Revisions(ctx, f.ws, st.ID(), st.Lead().ID())
+			if err != nil || len(revs) != 1 {
+				t.Fatalf("revisions %v %v", revs, err)
+			}
+			notes := revs[0].Notes
+			for _, w := range tt.want {
+				if !strings.Contains(notes, w) {
+					t.Fatalf("notes lack %q:\n%s", w, notes)
+				}
+			}
+			for _, w := range tt.wantNot {
+				if strings.Contains(notes, w) {
+					t.Fatalf("notes have %q:\n%s", w, notes)
+				}
+			}
+			if strings.Join(probed, ",") != strings.Join(tt.probed, ",") {
+				t.Fatalf("probed %v, want %v", probed, tt.probed)
+			}
+		})
+	}
+}

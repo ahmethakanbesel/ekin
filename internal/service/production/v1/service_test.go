@@ -85,6 +85,8 @@ type fakeAgent struct {
 	// with ekin tool library, fetching through library.
 	useLibrary []string
 	library    agenttool.Fetcher
+	// articleTail, when set, is appended to every article draft's body.
+	articleTail string
 	// files, when set, are written into every video draft (path → content):
 	// stock, a score and their credits.
 	files map[string]string
@@ -228,6 +230,9 @@ func (a *fakeAgent) Run(ctx context.Context, req claude.Request) (claude.Result,
 		if len(lead) > 0 {
 			body = "Videoya dayanan yazı. " + body
 		}
+		a.mu.Lock()
+		body += a.articleTail
+		a.mu.Unlock()
 		write("article.md", "---\ntitle: \"Kaygı nedir\"\ndescription: \"Kaygının bedensel ve zihinsel belirtilerini, endişeden farkını ve ne zaman destek almak gerektiğini anlatan yazı.\"\nslug: kaygi-nedir\ntags: [kaygi]\n---\n\n"+body)
 	}
 	return claude.Result{SessionID: "session-" + filepath.Base(req.Dir), Text: "done"}, nil

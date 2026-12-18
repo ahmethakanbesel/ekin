@@ -404,8 +404,24 @@ draft asks again. Videos, translations and derived deliverables are not briefed.
 live capture. A page that mentions the topic only in its text or description is not
 found among the site's pages.
 
-Not yet: model-assisted summaries of the ranking pages and claim verification of the
-draft against them.
+### Draft audit
+
+Every finished lead article of a story is audited before a person sees it (`AuditArticle`),
+and the findings are appended to the revision's notes under "Ekin's checks". They never fail
+a draft; they tell the reviewer where to look:
+
+- links to pages that are in none of the sources the author was given (how a reference
+  gets invented), and which of those do not load (up to five are probed, as EkinBot
+  through the crawler's client, which refuses internal addresses);
+- the target keyword missing from the title, the opening 150 words or the description;
+- no link to any of the site's pages that already cover the topic;
+- images without alt text, and a long article with no subheadings.
+
+The self-review editor, when enabled, still checks claims against `sources/`, which now
+holds the ranking pages.
+
+Not yet: model-assisted summaries of the ranking pages, and a check that each claim is
+supported by the page it cites.
 
 ## Conversion analytics (PostHog)
 

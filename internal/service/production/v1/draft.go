@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -292,6 +293,7 @@ func (s *Service) FinishDraft(ctx context.Context, task DraftTask, dir string, r
 	if err != nil {
 		return s.stepFailed(ctx, p, err)
 	}
+	res.Notes = strings.TrimSpace(res.Notes + s.auditDraft(ctx, st, d, dir))
 	measured := storydomain.Measures{Words: wordsIn(d, dir), Narrator: narratorIn(d, dir)}
 	recut, err := movedClip(d, dir)
 	if err != nil {
@@ -716,6 +718,79 @@ func (s *Service) relatedPages(ctx context.Context, st *storydomain.Story, d *st
 		return nil
 	}
 	return pages
+}
+
+// auditDraft checks a finished article draft (AuditArticle, and whether its
+// unsourced links load) and returns the findings as a note for the reviewer,
+// "" when it is clean or is not an article that targets the site's own topic.
+// It never fails a draft: what it cannot check, it leaves out.
+func (s *Service) auditDraft(ctx context.Context, st *storydomain.Story, d *storydomain.Deliverable, dir string) string {
+	if d.Article() == nil || d.IsChange() || d.Role() != storydomain.RoleLead {
+		return ""
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "article.md")) //nolint:gosec // our work dir
+	if err != nil {
+		return ""
+	}
+	a, err := ParseArticle(raw)
+	if err != nil {
+		return ""
+	}
+	in := AuditInput{Title: a.Title, Description: a.Description, Body: a.Body, Keyword: st.Brief().Keyword, Sources: readSources(dir)}
+	if s.sites != nil {
+		if site, err := s.sites.ChangeSite(ctx, st.WorkspaceID()); err == nil {
+			if u, err := url.Parse(site.URL); err == nil {
+				in.Own = u.Hostname()
+			}
+		}
+	}
+	if s.related != nil && in.Keyword != "" {
+		if pages, err := s.related(ctx, st.WorkspaceID(), in.Keyword, maxRelated); err == nil {
+			for _, p := range pages {
+				in.Related = append(in.Related, p.URL)
+			}
+		}
+	}
+	findings := AuditArticle(in)
+	if s.links != nil {
+		for i, key := range UnsourcedLinks(in) {
+			if i == maxAuditProbes {
+				break
+			}
+			if status, err := s.links(ctx, "https://"+key); err != nil || status >= 400 {
+				findings = append(findings, fmt.Sprintf("%s does not load (%s).", key, probeResult(status, err)))
+			}
+		}
+	}
+	if len(findings) == 0 {
+		return ""
+	}
+	return "\n\nEkin's checks:\n- " + strings.Join(findings, "\n- ")
+}
+
+// maxAuditProbes is how many unsourced links one audit asks the web about.
+const maxAuditProbes = 5
+
+func probeResult(status int, err error) string {
+	if err != nil {
+		return "no answer"
+	}
+	return "HTTP " + strconv.Itoa(status)
+}
+
+// readSources is the text of the sources the author was given, capped.
+func readSources(dir string) string {
+	files, _ := filepath.Glob(filepath.Join(dir, "sources", "*.md"))
+	var b strings.Builder
+	for _, f := range files {
+		raw, err := os.ReadFile(f) //nolint:gosec // our work dir
+		if err != nil || b.Len() > 2<<20 {
+			continue
+		}
+		b.Write(raw)
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
 
 // mediaSource is one kind's source as the prompts name it.

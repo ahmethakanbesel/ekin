@@ -223,6 +223,8 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	hostProfile := func(ctx context.Context) settingsdomain.Profile { return settings.Cached(ctx, cfg.Worker.Profile) }
 	defaults := defaultssvc.NewService(settingsrepo.NewSQLite(tx), settings,
 		defaultssvc.Config{Profile: cfg.Worker.Profile, Effort: cfg.Production.ClaudeEffort}).WithTemplates(templates)
+	// Links a draft cites belong to other sites: never probe an internal address.
+	linkProbe := crawl.New(false).Probe
 	production, err := newProduction(cfg, settings, hostProfile, productionsvc.Deps{
 		Defaults:  defaults,
 		SEO:       seo,
@@ -238,6 +240,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		Visibility: visibility,
 		SERP:       paidSERP(wallet, seo),
 		Related:    site.Related,
+		Links:      linkProbe,
 		Log:        log.With(slog.String("component", "production")),
 	})
 	if err != nil {
