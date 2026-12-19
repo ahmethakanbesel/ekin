@@ -386,11 +386,11 @@ func (s *Service) Refresh(ctx context.Context, p RefreshPayload) error {
 
 // Search Console windows and limits of the gap step.
 const (
-	gapDays        = 28 // the window queries are read over
+	gapDays        = 90 // the window queries are read over; a small site has too few impressions in a month
 	gapLag         = 3  // days Search Console needs to settle
 	gapRows        = 1000
 	gapMax         = 10 // opportunities one step adds
-	gapImpressions = 50 // shown at least this often in the window
+	gapImpressions = 20 // shown at least this often in the window
 )
 
 // gaps adds the queries the site is shown for but ranks just off the first

@@ -253,6 +253,8 @@ func TestRefreshAddsSearchConsoleGaps(t *testing.T) {
 	now := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
 	rows := []seodomain.Query{
 		{Text: "ruminasyon nedir", Impressions: 900, Clicks: 3, Position: 12},
+		{Text: "whodas 2.0 türkçe", Impressions: 53, Clicks: 2, Position: 8.6},      // a small site's real numbers
+		{Text: "4at testi", Impressions: 19, Clicks: 0, Position: 9},                // below the floor
 		{Text: "psisula randevu", Impressions: 800, Clicks: 40, Position: 8},        // brand
 		{Text: "kaygı nedir", Impressions: 700, Clicks: 2, Position: 9},             // already in the pool
 		{Text: "panik atak belirtileri", Impressions: 700, Clicks: 90, Position: 2}, // already near the top
@@ -262,7 +264,7 @@ func TestRefreshAddsSearchConsoleGaps(t *testing.T) {
 		queries *fakeQueries
 		want    []string
 	}{
-		{"adds the queries just off the first page", &fakeQueries{rows: rows}, []string{"ruminasyon nedir"}},
+		{"adds the queries just off the first page", &fakeQueries{rows: rows}, []string{"ruminasyon nedir", "whodas 2.0 türkçe"}},
 		{"a failing read leaves the pool as it was", &fakeQueries{err: errors.New("boom")}, nil},
 		{"nothing synced yet", &fakeQueries{}, nil},
 	}
@@ -287,7 +289,7 @@ func TestRefreshAddsSearchConsoleGaps(t *testing.T) {
 			if err := svc.Refresh(ctx, seosvc.RefreshPayload{WorkspaceID: w.ID(), Count: 10}); err != nil {
 				t.Fatalf("a gap step must never fail the refresh: %v", err)
 			}
-			if want := now.AddDate(0, 0, -3); !tc.queries.end.Equal(want) || !tc.queries.start.Equal(want.AddDate(0, 0, -27)) {
+			if want := now.AddDate(0, 0, -3); !tc.queries.end.Equal(want) || !tc.queries.start.Equal(want.AddDate(0, 0, -89)) {
 				t.Fatalf("window %v to %v", tc.queries.start, tc.queries.end)
 			}
 			open, _, _ := svc.List(ctx, w.ID(), seosvc.Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}})
@@ -295,7 +297,7 @@ func TestRefreshAddsSearchConsoleGaps(t *testing.T) {
 			for _, o := range open {
 				if o.Source == "search-console" {
 					got = append(got, o.Keyword)
-					if o.Volume != 900 || !strings.Contains(o.Note, "position 12") {
+					if o.Volume != map[string]int{"ruminasyon nedir": 900, "whodas 2.0 türkçe": 53}[o.Keyword] || !strings.Contains(o.Note, "Search Console: shown") {
 						t.Fatalf("opportunity = %+v", o)
 					}
 				}
