@@ -188,6 +188,8 @@ type Config struct {
 	// LibraryEnv lets `ekin tool library` reach the library's files:
 	// the blob store settings, with an absolute directory.
 	LibraryEnv []string
+	// Guardrails limit what scheduled runs start; see Guardrails.
+	Guardrails Guardrails
 }
 
 // Service runs production use cases.

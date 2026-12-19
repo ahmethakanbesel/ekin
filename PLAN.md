@@ -370,6 +370,15 @@ for each such workspace per ISO week: the job's unique key names the workspace a
 ticking all week queues it once and a failed refresh waits for next week. A profile that cannot
 refresh yet (no OpenSEO project, no topics) is skipped. Articles still wait for approval.
 
+## Guardrails
+
+Scheduled pipeline runs are bounded so an unattended setup cannot outrun the people reviewing it:
+no new stories while `EKIN_GUARD_MAX_IN_REVIEW` (5) wait for a decision, and at most
+`EKIN_GUARD_MAX_PER_WEEK` (10) started by schedules in any 7 days; a run's count is cut to the
+room left. A held-back run fails for good with the reason in the job list, and the next schedule
+tick tries again. Runs a person starts are never held back. Paid lookups keep their own wallet
+and monthly caps.
+
 ## Refreshing pages
 
 A `refresh` pipeline turns an open keyword that a page of the site already targets into a

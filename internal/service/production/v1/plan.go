@@ -249,6 +249,9 @@ func (s *Service) PlanRun(ctx context.Context, run pipelinesvc.RunPayload) error
 	if run.Trigger == "schedule" {
 		origin = storydomain.OriginSchedule
 	}
+	if run.Count, err = s.room(ctx, p.WorkspaceID(), origin, run.Count); err != nil {
+		return err
+	}
 	src := p.Source()
 	if src.Kind() == pipelinedomain.SourceFindings {
 		return s.planFindings(ctx, p, origin, run.Count)
@@ -680,3 +683,57 @@ func describeOutputs(o pipelinedomain.Outputs) string {
 }
 
 func isStale(err error) bool { return apperror.Is(err, apperror.StaleVersion) }
+
+// Guardrails bound what scheduled runs may start, so an unattended
+// pipeline cannot outrun the people who review its work or the budget of
+// the agent runs behind it. Zero for a field means no limit. A run a
+// person starts is never held back: they are watching it.
+type Guardrails struct {
+	// MaxInReview stops scheduled runs while this many stories wait for
+	// a decision.
+	MaxInReview int
+	// MaxPerWeek is how many stories scheduled runs may start in any
+	// seven days.
+	MaxPerWeek int
+}
+
+// room is how many stories a run may start: the count it asked for, cut to
+// what the guardrails leave. A scheduled run with no room fails for good,
+// and says why, so the reason shows in the job list.
+func (s *Service) room(ctx context.Context, workspaceID uuid.UUID, origin storydomain.Origin, want int) (int, error) {
+	g := s.cfg.Guardrails
+	if origin != storydomain.OriginSchedule || (g.MaxInReview <= 0 && g.MaxPerWeek <= 0) {
+		return want, nil
+	}
+	if g.MaxInReview > 0 {
+		waiting, _, err := s.stories.List(ctx, workspaceID, storyrepo.Filter{
+			Statuses: []storydomain.Status{storydomain.StatusReview}, Limit: g.MaxInReview,
+		})
+		if err != nil {
+			return 0, err
+		}
+		if len(waiting) >= g.MaxInReview {
+			return 0, jobdomain.Permanent(fmt.Errorf(
+				"held back: %d drafts are waiting for review (the limit is %d); decide on some, then the next scheduled run goes ahead", len(waiting), g.MaxInReview))
+		}
+	}
+	if g.MaxPerWeek > 0 {
+		recent, _, err := s.stories.List(ctx, workspaceID, storyrepo.Filter{Origin: storydomain.OriginSchedule, Limit: storyrepo.MaxListLimit})
+		if err != nil {
+			return 0, err
+		}
+		since := s.now().AddDate(0, 0, -7)
+		started := 0
+		for _, st := range recent {
+			if st.CreatedAt().After(since) {
+				started++
+			}
+		}
+		if started >= g.MaxPerWeek {
+			return 0, jobdomain.Permanent(fmt.Errorf(
+				"held back: scheduled runs already started %d stories in the last 7 days (the limit is %d)", started, g.MaxPerWeek))
+		}
+		want = min(want, g.MaxPerWeek-started)
+	}
+	return want, nil
+}

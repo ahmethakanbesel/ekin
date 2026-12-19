@@ -41,6 +41,9 @@ type Config struct {
 	Remote         Remote
 	// Shorts bound cutting shorts from long videos (docs/shorts.md §2).
 	Shorts storydomain.ShortsLimits
+	// Guardrails hold back scheduled pipeline runs (docs: PLAN.md,
+	// "Guardrails"). Zero turns a limit off.
+	Guardrails Guardrails
 }
 
 // Remote configures the hybrid-worker API on both ends: the server
@@ -79,6 +82,10 @@ type Notify struct {
 	Every                                               time.Duration
 	OpenRouterKey, DecisionModel                        string
 }
+
+// Guardrails limit what scheduled runs start: no new stories while
+// MaxInReview wait for a decision, and at most MaxPerWeek in seven days.
+type Guardrails struct{ MaxInReview, MaxPerWeek int }
 
 // Production configures the authoring agent, speech and rendering.
 type Production struct {
@@ -310,6 +317,10 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, "EKIN_SHORTS_*: "+apperror.Message(err))
 	}
 	cfg.Shorts = shorts
+	cfg.Guardrails = Guardrails{
+		MaxInReview: int(number("EKIN_GUARD_MAX_IN_REVIEW", 5, 0, 1000)),
+		MaxPerWeek:  int(number("EKIN_GUARD_MAX_PER_WEEK", 10, 0, 1000)),
+	}
 	if t := cfg.Notify.SMTPTLS; t != "starttls" && t != "tls" && t != "none" {
 		errs = append(errs, "EKIN_SMTP_TLS: must be starttls, tls or none")
 	}

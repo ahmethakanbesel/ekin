@@ -425,3 +425,71 @@ func TestRefreshPipelineWithNothingToRefreshSaysSo(t *testing.T) {
 		t.Fatalf("the keyword was taken: %+v", open)
 	}
 }
+
+func TestGuardrailsHoldBackScheduledRuns(t *testing.T) {
+	keywords := []string{"ruminasyon nedir", "kaygı nedir", "uyku hijyeni nedir", "stres nedir"}
+	tests := []struct {
+		name       string
+		guard      production.Guardrails
+		trigger    string
+		count      int
+		wantFirst  int    // stories the first run starts
+		secondHeld string // what the second run (a week-less moment later) says; "" if it goes ahead
+	}{
+		{"no limits", production.Guardrails{}, "schedule", 2, 2, ""},
+		{"a person's run is never held back", production.Guardrails{MaxInReview: 1, MaxPerWeek: 1}, "manual", 3, 3, ""},
+		{"scheduled run is cut to the week's room", production.Guardrails{MaxPerWeek: 2}, "schedule", 4, 2, "scheduled runs already started 2 stories"},
+		{"drafts waiting for review hold the next run", production.Guardrails{MaxInReview: 2}, "schedule", 2, 2, "2 drafts are waiting for review"},
+		{"room left under the review limit", production.Guardrails{MaxInReview: 3}, "schedule", 2, 2, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			cf := newChangeFixture(t, "")
+			items := make([]seosvc.Item, len(keywords))
+			for i, k := range keywords {
+				items[i] = seosvc.Item{Keyword: k, Language: "tr", Volume: 1000 - i, Difficulty: -1}
+			}
+			if _, err := cf.seo.Import(ctx, cf.ws, items, "manual"); err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			now := time.Now()
+			svc := cf.hostConfigured(func(c *production.Config) { c.Guardrails = tt.guard }, func(d *production.Deps) {
+				d.Sites, d.Repos = cf.sites, fakeRepos{snapshots: &n}
+				d.Related = func(_ context.Context, _ uuid.UUID, kw string, _ int) ([]sitesvc.Related, error) {
+					return []sitesvc.Related{{URL: "https://example.com/" + strings.ReplaceAll(kw, " ", "-"), Title: kw, Words: 500, Targets: true, Leads: true}}, nil
+				}
+			}).AddPublisher(fakePublisher{kind: pipelinedomain.KindChange}).WithClock(func() time.Time { return now })
+			source, _ := pipelinedomain.NewRefreshSource("")
+			p, err := cf.pipelines.Create(ctx, cf.ws, pipelinedomain.Definition{Name: "Refresh", Language: pipelinedomain.Turkish,
+				Outputs: pipelinedomain.NewChangeOutputs(), Source: source})
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := func(trigger string, count int) error {
+				return svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: cf.ws, PipelineID: p.ID(), Trigger: trigger, Count: count})
+			}
+			if err := run(tt.trigger, tt.count); err != nil {
+				t.Fatal(err)
+			}
+			cf.drainOn(t, svc) // the drafts reach review
+			if list, _, _ := svc.List(ctx, cf.ws, production.Filter{}); len(list) != tt.wantFirst {
+				t.Fatalf("first run started %d stories; want %d", len(list), tt.wantFirst)
+			}
+			err = run(tt.trigger, 1)
+			switch {
+			case tt.secondHeld == "" && err != nil:
+				t.Fatalf("second run = %v; want it to go ahead", err)
+			case tt.secondHeld != "" && (err == nil || !errors.Is(err, jobdomain.ErrPermanent) || !strings.Contains(err.Error(), tt.secondHeld)):
+				t.Fatalf("second run = %v; want held back (%q)", err, tt.secondHeld)
+			}
+			if tt.secondHeld != "" && tt.guard.MaxPerWeek > 0 {
+				now = now.AddDate(0, 0, 8) // the week has passed
+				if err := run(tt.trigger, 1); err != nil {
+					t.Fatalf("run after the week = %v", err)
+				}
+			}
+		})
+	}
+}

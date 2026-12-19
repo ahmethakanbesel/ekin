@@ -400,6 +400,7 @@ environment variables below, which remain the fallback.
 | Speech | `tools/speech` scripts via `uv` (weights download on first use) |
 | Stock footage | `EKIN_PEXELS_API_KEY` |
 | Shorts from long videos | `EKIN_SHORTS_SOURCE_MIN/MAX` (4m / 60m), `EKIN_SHORTS_CLIP_MIN/MAX` (20s / 60s), `EKIN_SHORTS_MAX_PER_VIDEO` (5), `EKIN_SHORTS_MIN_GAP` (30s) — see `docs/shorts.md` |
+| Guardrails for scheduled runs | `EKIN_GUARD_MAX_IN_REVIEW` (5): no scheduled run starts while this many stories wait for a decision; `EKIN_GUARD_MAX_PER_WEEK` (10): most stories scheduled runs start in any 7 days. `0` turns a limit off. A run a person starts is never held back |
 | ElevenLabs narration | `EKIN_ELEVENLABS_API_KEY`, or System → Credentials. A hybrid worker reads only its own environment. |
 | Email digests | `EKIN_SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` |
 | Duplicate verdicts | `EKIN_OPENROUTER_API_KEY` (Jev) |

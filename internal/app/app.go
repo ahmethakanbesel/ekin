@@ -335,7 +335,7 @@ func newProduction(cfg config.Config, settings *settingssvc.Service, hostProfile
 		LibraryEnv: libraryEnv,
 		WorkRoot:   p.WorkDir, EkinBin: bin, ToolEnv: toolEnv, AgentTimeout: p.AgentTimeout,
 		PreviewScale: p.PreviewScale, FinalScale: p.FinalScale, PreviewFPS: p.PreviewFPS, FinalFPS: p.FinalFPS,
-		Shorts: cfg.Shorts,
+		Shorts: cfg.Shorts, Guardrails: productionsvc.Guardrails{MaxInReview: cfg.Guardrails.MaxInReview, MaxPerWeek: cfg.Guardrails.MaxPerWeek},
 	}
 	pc.ExtraEnv = func(context.Context) []string {
 		return []string{"EKIN_PEXELS_API_KEY=" + p.PexelsKey, "EKIN_ELEVENLABS_API_KEY=" + p.ElevenLabsKey}
