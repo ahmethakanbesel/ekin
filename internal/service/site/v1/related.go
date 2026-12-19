@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	sitedomain "github.com/ahmethakanbesel/ekin/internal/domain/site/v1"
 	siterepo "github.com/ahmethakanbesel/ekin/internal/repository/site/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/fold"
 )
@@ -128,4 +129,28 @@ func containsAll(haystack string, words []string) bool {
 		}
 	}
 	return true
+}
+
+// Titles are the titles of the site's indexable pages from the latest crawl,
+// at most limit, each once: what a planner reads to avoid writing what the site
+// already says.
+func (s *Service) Titles(ctx context.Context, ws uuid.UUID, limit int) ([]string, error) {
+	rows, _, err := s.repo.Pages(ctx, ws, siterepo.PageFilter{Class: sitedomain.ClassOK, Limit: siterepo.MaxListLimit})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, r := range rows {
+		t := strings.TrimSpace(r.Title)
+		if !r.HTML() || r.Noindex || t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+		if len(out) == limit {
+			break
+		}
+	}
+	return out, nil
 }

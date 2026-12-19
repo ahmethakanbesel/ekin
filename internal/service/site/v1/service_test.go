@@ -606,3 +606,41 @@ func TestRelatedLeadsOnlyForThePageTheKeywordIsAbout(t *testing.T) {
 		})
 	}
 }
+
+func TestTitlesListsIndexablePagesOnce(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SaveSite(ctx, f.ws, f.by, sitedomain.Settings{URL: root}); err != nil {
+		t.Fatal(err)
+	}
+	f.crawler.result = result(
+		htmlPage("a", "Ruminasyon nedir"),
+		htmlPage("b", "Ruminasyon nedir"), // the same title twice
+		htmlPage("c", "Kaygı testi"),
+		htmlPage("d", ""), // no title
+	)
+	if _, err := f.svc.SaveSite(ctx, f.ws, f.by, sitedomain.Settings{URL: root}); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.svc.RunCrawl(ctx, f.jobs.last(t))
+	tests := []struct {
+		name  string
+		limit int
+		want  string
+	}{
+		{"all titles, once each", 10, "Kaygı testi,Ruminasyon nedir"},
+		{"cut to the limit, in address order", 1, "Ruminasyon nedir"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.svc.Titles(ctx, f.ws, tt.limit)
+			slices.Sort(got)
+			if err != nil || strings.Join(got, ",") != tt.want {
+				t.Fatalf("titles = %v, %v; want %s", got, err, tt.want)
+			}
+		})
+	}
+	if none, err := f.svc.Titles(ctx, id.New(), 5); err != nil || len(none) != 0 {
+		t.Fatalf("a workspace without a site: %v %v", none, err)
+	}
+}

@@ -24,6 +24,7 @@ import (
 	defaultssvc "github.com/ahmethakanbesel/ekin/internal/service/defaults/v1"
 	knowledgesvc "github.com/ahmethakanbesel/ekin/internal/service/knowledge/v1"
 	pipelinesvc "github.com/ahmethakanbesel/ekin/internal/service/pipeline/v1"
+	sitesvc "github.com/ahmethakanbesel/ekin/internal/service/site/v1"
 	visibilitysvc "github.com/ahmethakanbesel/ekin/internal/service/visibility/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
 )
@@ -37,6 +38,8 @@ const (
 	suspectScore = 0.35
 	// avoidTitles is how many recent titles the ideator sees.
 	avoidTitles = 60
+	// siteTitles is how many of the site's own page titles the ideator sees.
+	siteTitles = 150
 )
 
 // AdHocPayload is the story.adhoc job payload: a structured request plus
@@ -287,8 +290,15 @@ func (s *Service) PlanRun(ctx context.Context, run pipelinesvc.RunPayload) error
 		if s.seo == nil {
 			return jobdomain.Permanent(errors.New("SEO opportunities are not available on this server"))
 		}
-		if opps, err = s.seo.Next(ctx, p.WorkspaceID(), string(p.Language()), run.Count, src.KeywordFilter()); err != nil {
+		matches, skipped := src.KeywordFilter(), new(int)
+		if _, writesArticle := p.Outputs().Article(); writesArticle {
+			matches, skipped = s.withoutPage(ctx, p.WorkspaceID(), matches)
+		}
+		if opps, err = s.seo.Next(ctx, p.WorkspaceID(), string(p.Language()), run.Count, matches); err != nil {
 			return err
+		}
+		if len(opps) == 0 && *skipped > 0 {
+			return jobdomain.Permanent(fmt.Errorf("every open keyword already has a page on the site (%d skipped): improve those with a Pages to improve pipeline, or add new topics", *skipped))
 		}
 		if len(opps) == 0 {
 			return jobdomain.Permanent(errors.New("no open keyword opportunities: refresh them from OpenSEO or import some"))
@@ -541,6 +551,11 @@ func (s *Service) ideas(ctx context.Context, req ideaRequest) ([]plannedIdea, er
 	for _, st := range recent {
 		avoid = append(avoid, st.Idea().Title)
 	}
+	if s.titles != nil && !req.Outputs.Change() {
+		if titles, err := s.titles(ctx, req.WorkspaceID, siteTitles); err == nil && len(titles) > 0 {
+			avoid = append(avoid, titles...)
+		}
+	}
 	var kept []plannedIdea
 	want := req.Count
 	for round := 0; round < 2 && len(kept) < req.Count; round++ {
@@ -736,4 +751,26 @@ func (s *Service) room(ctx context.Context, workspaceID uuid.UUID, origin storyd
 		want = min(want, g.MaxPerWeek-started)
 	}
 	return want, nil
+}
+
+// withoutPage narrows a keyword filter to keywords no page of the site leads
+// for: a new article on one would compete with the page that already ranks, so
+// those wait for a refresh instead. The count says how many it passed over. A
+// site that is not crawled, or a failed lookup, passes every keyword.
+func (s *Service) withoutPage(ctx context.Context, ws uuid.UUID, filter func(string) bool) (func(string) bool, *int) {
+	skipped := new(int)
+	if s.related == nil {
+		return filter, skipped
+	}
+	return func(keyword string) bool {
+		if filter != nil && !filter(keyword) {
+			return false
+		}
+		pages, err := s.related(ctx, ws, keyword, 3)
+		if err == nil && slices.ContainsFunc(pages, func(r sitesvc.Related) bool { return r.Leads }) {
+			*skipped++
+			return false
+		}
+		return true
+	}, skipped
 }

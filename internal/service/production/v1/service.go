@@ -215,6 +215,7 @@ type Service struct {
 	visibility Visibility
 	serp       SERP
 	related    Related
+	titles     Titles
 	links      Links
 	publishers map[pipelinedomain.Kind]Publisher
 	log        *slog.Logger
@@ -255,6 +256,9 @@ type Deps struct {
 	// keyword (the site service), so a new article takes another angle and links
 	// to them instead of competing with them.
 	Related Related
+	// Titles is optional: it lets the planner see what the site already
+	// says, so new ideas do not repeat it.
+	Titles Titles
 	// Links is optional: it reports the status a link answers (crawl.Probe), so
 	// the audit of a draft can say which of its unsourced links do not load.
 	Links Links
@@ -263,6 +267,9 @@ type Deps struct {
 
 // Links reports the HTTP status an address finally answers.
 type Links func(ctx context.Context, address string) (int, error)
+
+// Titles lists the titles of the site's pages, at most limit.
+type Titles func(ctx context.Context, workspaceID uuid.UUID, limit int) ([]string, error)
 
 // Related lists the site's pages that already cover a keyword, at most limit.
 type Related func(ctx context.Context, workspaceID uuid.UUID, keyword string, limit int) ([]sitesvc.Related, error)
@@ -302,7 +309,7 @@ func NewService(cfg Config, d Deps) *Service {
 	return &Service{
 		cfg: cfg, stories: d.Stories, pipelines: d.Pipelines, knowledge: d.Knowledge, jobs: d.Jobs, tx: d.Tx,
 		blobs: d.Blobs, agent: d.Agent, renderer: d.Renderer, notifier: notifier, dedupe: d.Dedupe, seo: d.SEO, templates: d.Templates, voices: d.Voices,
-		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
+		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, titles: d.Titles, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
 	}
 }
 

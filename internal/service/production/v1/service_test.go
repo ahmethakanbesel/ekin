@@ -52,6 +52,7 @@ import (
 	production "github.com/ahmethakanbesel/ekin/internal/service/production/v1"
 	seosvc "github.com/ahmethakanbesel/ekin/internal/service/seo/v1"
 	settingssvc "github.com/ahmethakanbesel/ekin/internal/service/settings/v1"
+	sitesvc "github.com/ahmethakanbesel/ekin/internal/service/site/v1"
 	templatesvc "github.com/ahmethakanbesel/ekin/internal/service/template/v1"
 	voicesvc "github.com/ahmethakanbesel/ekin/internal/service/voice/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
@@ -2087,6 +2088,73 @@ func TestWorkspaceDefaultsResolveAtPlanning(t *testing.T) {
 			brief := f.story(t).Brief()
 			if brief.Production != tt.want || brief.SelfReview != tt.wantRounds {
 				t.Fatalf("brief production %+v, %d rounds\nwant %+v, %d rounds", brief.Production, brief.SelfReview, tt.want, tt.wantRounds)
+			}
+		})
+	}
+}
+
+func TestSEOSourceLeavesKeywordsThatHaveAPageToARefresh(t *testing.T) {
+	ctx := context.Background()
+	lead := map[string]bool{"ruminasyon nedir": true}
+	tests := []struct {
+		name     string
+		keywords []string
+		lead     map[string]bool
+		want     string // the keyword planned; "" when the run fails
+		failure  string
+	}{
+		{"the keyword a page leads for is skipped", []string{"ruminasyon nedir", "kaygı testi"}, lead, "kaygı testi", ""},
+		{"a page that only mentions it does not stop the article", []string{"kaygı testi"}, lead, "kaygı testi", ""},
+		{"all keywords covered says so", []string{"ruminasyon nedir"}, lead, "", "already has a page on the site (1 skipped)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			items := make([]seosvc.Item, len(tt.keywords))
+			for i, k := range tt.keywords {
+				items[i] = seosvc.Item{Keyword: k, Language: "tr", Volume: 2400 - i, Difficulty: -1}
+			}
+			if _, err := f.seo.Import(ctx, f.ws, items, "manual"); err != nil {
+				t.Fatal(err)
+			}
+			svc := f.hostWith(func(d *production.Deps) {
+				d.Related = func(_ context.Context, _ uuid.UUID, kw string, _ int) ([]sitesvc.Related, error) {
+					return []sitesvc.Related{{URL: "https://example.com/p", Title: kw, Targets: true, Leads: tt.lead[kw]}}, nil
+				}
+				d.Titles = func(context.Context, uuid.UUID, int) ([]string, error) {
+					return []string{"Ruminasyon nedir? Belirtiler ve yöntemler"}, nil
+				}
+			}).AddPublisher(fakePublisher{kind: pipelinedomain.KindArticle})
+			article, _ := pipelinedomain.NewArticleSpec(900, nil)
+			outputs, _ := pipelinedomain.NewOutputs(nil, &article, "")
+			source, _ := pipelinedomain.NewSEOSource("Yetişkinler için yazılar.")
+			p, err := f.pipelines.Create(ctx, f.ws, pipelinedomain.Definition{Name: "SEO", Language: pipelinedomain.Turkish, Outputs: outputs, Source: source})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: f.ws, PipelineID: p.ID(), Trigger: "manual", Count: 1})
+			if tt.failure != "" {
+				if err == nil || !errors.Is(err, jobdomain.ErrPermanent) || !strings.Contains(err.Error(), tt.failure) {
+					t.Fatalf("run = %v; want %q", err, tt.failure)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			list, _, _ := svc.List(ctx, f.ws, production.Filter{})
+			if len(list) != 1 || list[0].Brief().Keyword != tt.want {
+				t.Fatalf("planned %d stories, first keyword %q; want %q", len(list), func() string {
+					if len(list) > 0 {
+						return list[0].Brief().Keyword
+					}
+					return ""
+				}(), tt.want)
+			}
+			// The ideator saw what the site already says.
+			asked := f.agent.prompts[0].Prompt
+			if !strings.Contains(asked, "Ruminasyon nedir? Belirtiler ve yöntemler") {
+				t.Fatalf("ideas prompt lacks the site's titles:\n%s", asked)
 			}
 		})
 	}

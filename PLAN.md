@@ -379,6 +379,15 @@ room left. A held-back run fails for good with the reason in the job list, and t
 tick tries again. Runs a person starts are never held back. Paid lookups keep their own wallet
 and monthly caps.
 
+## Not writing what the site already says
+
+Two layers, both free of model calls where it matters. An article pipeline that takes keywords
+from the SEO pool passes over a keyword whose page *leads* for it (the same rule the refresh
+pipeline uses) and leaves it for a Pages-to-improve run; if every open keyword is covered, the
+run fails and says so. And the idea step is shown up to 150 titles from the latest crawl next to
+the recent story titles, so ideas from other sources do not repeat the site. When a keyword is
+only mentioned by a page, the article still goes ahead and its brief names that page.
+
 ## Refreshing pages
 
 A `refresh` pipeline turns an open keyword that a page of the site already targets into a
