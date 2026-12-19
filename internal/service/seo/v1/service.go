@@ -59,9 +59,16 @@ type Metrics interface {
 	KeywordOverview(ctx context.Context, keywords []string, m dataforseo.Market) ([]dataforseo.KeywordMetrics, error)
 }
 
+// SearchQueries reports the queries a workspace's site was shown for.
+type SearchQueries interface {
+	// Queries returns the site's queries in [start, end], most clicks first.
+	Queries(ctx context.Context, workspaceID uuid.UUID, start, end time.Time, limit int) ([]seodomain.Query, error)
+}
+
 // Service runs SEO use cases.
 type Service struct {
 	research func(ctx context.Context) Research
+	queries  SearchQueries
 	metrics  func(ctx context.Context, workspaceID uuid.UUID) Metrics
 	repo     seorepo.Repository
 	settings settingsrepo.Repository
@@ -88,6 +95,19 @@ func (s *Service) WithResearch(research func(ctx context.Context) Research) *Ser
 // metrics returns nil for a workspace without a connected, funded wallet.
 func (s *Service) WithMetrics(metrics func(ctx context.Context, workspaceID uuid.UUID) Metrics) *Service {
 	s.metrics = metrics
+	return s
+}
+
+// WithClock replaces the clock, for tests.
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
+}
+
+// WithSearchQueries lets a refresh find keywords the site already almost ranks
+// for. Without it, or without Search Console figures, the step does nothing.
+func (s *Service) WithSearchQueries(q SearchQueries) *Service {
+	s.queries = q
 	return s
 }
 
@@ -313,11 +333,50 @@ func (s *Service) Refresh(ctx context.Context, p RefreshPayload) error {
 	if err != nil {
 		return err
 	}
+	s.gaps(ctx, p.WorkspaceID, prof)
 	if err := s.refresh(ctx, prof, p); err != nil {
 		return err
 	}
 	s.enrich(ctx, p.WorkspaceID, prof)
 	return nil
+}
+
+// Search Console windows and limits of the gap step.
+const (
+	gapDays        = 28 // the window queries are read over
+	gapLag         = 3  // days Search Console needs to settle
+	gapRows        = 1000
+	gapMax         = 10 // opportunities one step adds
+	gapImpressions = 50 // shown at least this often in the window
+)
+
+// gaps adds the queries the site is shown for but ranks just off the first
+// page for: a page already exists, so these are the cheapest keywords to win.
+// It is best-effort: no Search Console connection or no figures yet leaves the
+// pool as it was and never fails the refresh.
+func (s *Service) gaps(ctx context.Context, ws uuid.UUID, prof seodomain.Profile) {
+	if s.queries == nil {
+		return
+	}
+	end := s.now().UTC().AddDate(0, 0, -gapLag)
+	rows, err := s.queries.Queries(ctx, ws, end.AddDate(0, 0, -(gapDays-1)), end, gapRows)
+	if err != nil {
+		slog.WarnContext(ctx, "seo gaps: read queries", "err", err)
+		return
+	}
+	known, err := s.repo.Keywords(ctx, ws)
+	if err != nil {
+		slog.WarnContext(ctx, "seo gaps: list keywords", "err", err)
+		return
+	}
+	brand, _, _ := strings.Cut(prof.Domain, ".")
+	var items []Item
+	for _, c := range seodomain.StrikingDistance(rows, known, brand, gapImpressions, gapMax) {
+		items = append(items, Item{Keyword: c.Keyword, Language: prof.Language, Volume: c.Volume, Difficulty: c.Difficulty, Note: c.Note})
+	}
+	if _, err := s.Import(ctx, ws, items, "search-console"); err != nil {
+		slog.WarnContext(ctx, "seo gaps: import", "err", err)
+	}
 }
 
 // enrichLimit bounds one step to about $0.03 (call fee plus per-keyword rate).

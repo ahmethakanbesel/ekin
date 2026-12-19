@@ -352,6 +352,17 @@ responses by idempotency key before issuing new work.
 The caller must keep a stable request UUID across retries. Validate live wallet
 and tool response contracts with a capped pilot before scheduling.
 
+## Gaps from Search Console
+
+Every `seo.refresh` starts with a best-effort gap step, before the OpenSEO research. It reads
+the site's Search Console queries over the 28 days ending three days ago and adds up to 10 that
+the site is shown for (at least 50 impressions) but ranks between position 4 and 30 for: a page
+already exists, so a better answer is the cheapest traffic to win. Queries already in the pool
+(any status, any word order), brand queries and single words are skipped. The opportunity's source
+is `search-console`, its volume is the window's impressions until a paid lookup replaces it with
+the real one, and its note says how often and how high it was shown. No connection, no figures
+or a read error leaves the pool as it was and never fails the refresh.
+
 ## Keyword metrics
 
 `internal/adapter/dataforseo` builds parameters for, and parses results of, the o11

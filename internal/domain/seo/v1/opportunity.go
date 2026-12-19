@@ -228,6 +228,7 @@ type Candidate struct {
 	// seeded keyword must share a stem with the seeds or topics; a
 	// competitor's ranking keywords are relevant by origin.
 	Seeded bool
+	Note   string // why it is worth writing for, when the source knows
 }
 
 // Pick ranks candidates for educational content and returns the best n

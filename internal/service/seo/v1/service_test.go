@@ -237,3 +237,72 @@ func TestRefreshFillsMissingMetrics(t *testing.T) {
 		})
 	}
 }
+
+type fakeQueries struct {
+	rows       []seodomain.Query
+	err        error
+	start, end time.Time
+}
+
+func (f *fakeQueries) Queries(_ context.Context, _ uuid.UUID, start, end time.Time, _ int) ([]seodomain.Query, error) {
+	f.start, f.end = start, end
+	return f.rows, f.err
+}
+
+func TestRefreshAddsSearchConsoleGaps(t *testing.T) {
+	now := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
+	rows := []seodomain.Query{
+		{Text: "ruminasyon nedir", Impressions: 900, Clicks: 3, Position: 12},
+		{Text: "psisula randevu", Impressions: 800, Clicks: 40, Position: 8},        // brand
+		{Text: "kaygı nedir", Impressions: 700, Clicks: 2, Position: 9},             // already in the pool
+		{Text: "panik atak belirtileri", Impressions: 700, Clicks: 90, Position: 2}, // already near the top
+	}
+	tests := []struct {
+		name    string
+		queries *fakeQueries
+		want    []string
+	}{
+		{"adds the queries just off the first page", &fakeQueries{rows: rows}, []string{"ruminasyon nedir"}},
+		{"a failing read leaves the pool as it was", &fakeQueries{err: errors.New("boom")}, nil},
+		{"nothing synced yet", &fakeQueries{}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			_, tx := dbtest.Open(t)
+			w, _ := workspacedomain.New(id.New(), "ws", time.UTC, time.Now())
+			_ = workspacerepo.NewSQLite(tx).Create(ctx, w)
+			jobs := jobsvc.NewService(jobrepo.NewSQLite(tx), tx)
+			svc := seosvc.NewService(seorepo.NewSQLite(tx), settingsrepo.NewSQLite(tx), jobs, &noAgent{}, t.TempDir()).
+				WithResearch(func(context.Context) seosvc.Research { return &fakeResearch{} }).
+				WithSearchQueries(tc.queries)
+			svc.WithClock(func() time.Time { return now })
+			prof := seodomain.Profile{Domain: "psisula.com", Country: "tr", Language: "tr", Topics: "kaygı", ProjectID: "p1", MaxDifficulty: 50}
+			if _, err := svc.SaveProfile(ctx, w.ID(), id.New(), prof); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Import(ctx, w.ID(), []seosvc.Item{{Keyword: "Kaygı nedir", Language: "tr", Difficulty: -1}}, "manual"); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.Refresh(ctx, seosvc.RefreshPayload{WorkspaceID: w.ID(), Count: 10}); err != nil {
+				t.Fatalf("a gap step must never fail the refresh: %v", err)
+			}
+			if want := now.AddDate(0, 0, -3); !tc.queries.end.Equal(want) || !tc.queries.start.Equal(want.AddDate(0, 0, -27)) {
+				t.Fatalf("window %v to %v", tc.queries.start, tc.queries.end)
+			}
+			open, _, _ := svc.List(ctx, w.ID(), seosvc.Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}})
+			var got []string
+			for _, o := range open {
+				if o.Source == "search-console" {
+					got = append(got, o.Keyword)
+					if o.Volume != 900 || !strings.Contains(o.Note, "position 12") {
+						t.Fatalf("opportunity = %+v", o)
+					}
+				}
+			}
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("added %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

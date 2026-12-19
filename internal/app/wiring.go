@@ -24,9 +24,12 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/adapter/render"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/smtp"
 	"github.com/ahmethakanbesel/ekin/internal/config"
+	analyticsdomain "github.com/ahmethakanbesel/ekin/internal/domain/analytics/v1"
 	identitydomain "github.com/ahmethakanbesel/ekin/internal/domain/identity/v1"
+	seodomain "github.com/ahmethakanbesel/ekin/internal/domain/seo/v1"
 	settingsdomain "github.com/ahmethakanbesel/ekin/internal/domain/settings/v1"
 	storydomain "github.com/ahmethakanbesel/ekin/internal/domain/story/v1"
+	analyticsrepo "github.com/ahmethakanbesel/ekin/internal/repository/analytics/v1"
 	storyrepo "github.com/ahmethakanbesel/ekin/internal/repository/story/v1"
 	identitysvc "github.com/ahmethakanbesel/ekin/internal/service/identity/v1"
 	jobsvc "github.com/ahmethakanbesel/ekin/internal/service/job/v1"
@@ -385,4 +388,19 @@ func (m dynamicMailer) mailer() *smtp.Mailer {
 func (m dynamicMailer) Enabled() bool { return m.mailer().Enabled() }
 func (m dynamicMailer) Send(to, subject, body string) error {
 	return m.mailer().Send(to, subject, body)
+}
+
+// searchQueries gives the SEO service the queries Search Console synced.
+type searchQueries struct{ repo analyticsrepo.Repository }
+
+func (q searchQueries) Queries(ctx context.Context, ws uuid.UUID, start, end time.Time, limit int) ([]seodomain.Query, error) {
+	rows, err := q.repo.Top(ctx, ws, analyticsdomain.DimQuery, start, end, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]seodomain.Query, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, seodomain.Query{Text: r.Key, Clicks: r.Clicks, Impressions: r.Impressions, Position: r.Position})
+	}
+	return out, nil
 }

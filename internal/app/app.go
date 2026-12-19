@@ -162,7 +162,8 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	agent := dynamicAgent{settings: settings, base: claude.Runner{Bin: cfg.Production.ClaudeBin, Effort: cfg.Production.ClaudeEffort}}
 	wallet := usagesvc.NewConnections(settingsrepo.NewSQLite(tx), usagerepo.NewSQLite(tx), tx, box)
 	seo := seosvc.NewService(seorepo.NewSQLite(tx), settingsrepo.NewSQLite(tx), jobs, agent, cfg.Production.WorkDir).
-		WithResearch(openSEO(settings)).WithMetrics(paidMetrics(wallet))
+		WithResearch(openSEO(settings)).WithMetrics(paidMetrics(wallet)).
+		WithSearchQueries(searchQueries{analyticsrepo.NewSQLite(tx)})
 	templates := templatesvc.NewService(templaterepo.NewSQLite(tx), jobs, agent, cfg.Production.WorkDir)
 	site := sitesvc.NewService(siterepo.NewSQLite(tx), tx, jobs, crawl.New(cfg.Crawl.AllowPrivate),
 		sitesvc.Config{Delay: cfg.Crawl.Delay}, log.With(slog.String("component", "site")))
