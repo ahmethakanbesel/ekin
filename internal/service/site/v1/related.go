@@ -20,6 +20,48 @@ type Related struct {
 	// of the keyword: it is written for the topic, and a new page on it would
 	// compete with it for the same searches.
 	Targets bool
+	// Leads is true when the keyword's topic words all sit in the opening phrase
+	// of the page's title or main heading, before its first question mark, colon
+	// or dash. It is the page the keyword is about: "Vaka formülasyonu nedir? Adım
+	// adım örnek" leads for "vaka formülasyonu nedir", while "Anamnez nedir?
+	// Psikolojik anamnez formu" only mentions "psikoloji" and does not lead for it.
+	// Changes to a page rest on this, because a wrong page is worse than none.
+	Leads bool
+}
+
+// fillers are the words of a keyword that name no topic.
+var fillers = map[string]bool{
+	"nedir": true, "nasıl": true, "neden": true, "için": true, "ile": true, "veya": true, "nelerdir": true, "midir": true,
+	"what": true, "how": true, "why": true, "the": true, "and": true, "for": true, "with": true, "are": true,
+}
+
+// opening is the first phrase of a title or heading.
+func opening(s string) string {
+	if i := strings.IndexAny(s, "?:|—–·"); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.Index(s, " - "); i >= 0 {
+		s = s[:i]
+	}
+	return s
+}
+
+// leads reports whether every topic word of the keyword sits in the opening
+// phrase of the title or the main heading.
+func leads(words []string, title string, h1 []string) bool {
+	var topic []string
+	for _, w := range words {
+		if !fillers[w] {
+			topic = append(topic, w)
+		}
+	}
+	if len(topic) == 0 {
+		return false
+	}
+	if containsAll(fold.String(opening(title)), topic) {
+		return true
+	}
+	return len(h1) > 0 && containsAll(fold.String(opening(h1[0])), topic)
 }
 
 // minWord is the shortest keyword word that counts: shorter ones ("ve", "bir")
@@ -62,7 +104,7 @@ func (s *Service) Related(ctx context.Context, ws uuid.UUID, keyword string, lim
 		if !containsAll(all, words) {
 			continue
 		}
-		out = append(out, Related{URL: p.URL, Title: p.Title, Words: p.Words, Targets: containsAll(head, words)})
+		out = append(out, Related{URL: p.URL, Title: p.Title, Words: p.Words, Targets: containsAll(head, words), Leads: leads(words, p.Title, p.H1)})
 	}
 	slices.SortStableFunc(out, func(a, b Related) int {
 		if a.Targets != b.Targets {

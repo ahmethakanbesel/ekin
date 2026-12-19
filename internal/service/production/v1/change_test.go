@@ -301,11 +301,11 @@ func TestFindingsPipelinePlansOneChangePerRule(t *testing.T) {
 func TestRefreshPipelineImprovesThePageThatTargetsTheKeyword(t *testing.T) {
 	ctx := context.Background()
 	cf := newChangeFixture(t, "")
-	about := sitesvc.Related{URL: "https://example.com/about", Title: "About", Words: 640, Targets: true}
+	about := sitesvc.Related{URL: "https://example.com/about", Title: "About", Words: 640, Targets: true, Leads: true}
 	pages := map[string][]sitesvc.Related{
 		"ruminasyon nedir":       {about},
-		"ruminasyon belirtileri": {about},                                                       // the same page: refreshed once per run
-		"kaygı nedir":            {{URL: "https://example.com/blog/x", Title: "X", Words: 800}}, // mentions it, not written for it
+		"ruminasyon belirtileri": {about},                                                                      // the same page: refreshed once per run
+		"kaygı nedir":            {{URL: "https://example.com/blog/x", Title: "X", Words: 800, Targets: true}}, // holds its words, but the page is about something else
 	}
 	if _, err := cf.seo.Import(ctx, cf.ws, []seosvc.Item{
 		{Keyword: "ruminasyon nedir", Language: "tr", Volume: 2400, Difficulty: -1, Note: "Search Console: shown 900 times at position 12, 3 clicks."},

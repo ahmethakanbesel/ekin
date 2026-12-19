@@ -262,7 +262,7 @@ func (s *Service) planRefresh(ctx context.Context, p *pipelinedomain.Pipeline, o
 			return false
 		}
 		for _, r := range rel {
-			if r.Targets && !taken[r.URL] {
+			if r.Leads && !taken[r.URL] {
 				taken[r.URL], pages[fold.String(keyword)] = true, r
 				return true
 			}

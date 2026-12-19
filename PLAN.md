@@ -374,9 +374,12 @@ refresh yet (no OpenSEO project, no topics) is skipped. Articles still wait for 
 
 A `refresh` pipeline turns an open keyword that a page of the site already targets into a
 change to that page, rather than an article that would compete with it. The planner walks the
-ranked pool and keeps a keyword when `site.Related` finds a crawled page whose title or main
-heading holds every word of it (`Targets`). A keyword with no such page stays open for article
-pipelines. The story keeps the keyword, the opportunity and the page address; the change agent
+ranked pool and keeps a keyword when `site.Related` finds a crawled page that leads for it (`Leads`):
+every topic word of the keyword (not "nedir", "nasıl", …) sits in the opening phrase of the page's
+title or main heading, before its first question mark, colon or dash. Holding the words anywhere in
+the title is not enough (`Targets`, which only warns an article's author): "Anamnez nedir? Psikolojik
+anamnez formu" holds "psikoloji nedir" but is not about it, and a wrong page is worse than none. A
+keyword with no such page stays open for article pipelines. The story keeps the keyword, the opportunity and the page address; the change agent
 gets the page, the search figures the opportunity carries, the pipeline's guidance and, when a
 wallet is connected, the same `sources/serp.md` and `ranking-pages.md` an article gets (marked
 untrusted). It is told to keep the address, the voice and what already ranks, and to add what a

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -558,5 +559,50 @@ func TestRelatedFindsPagesThatAlreadyCoverAKeyword(t *testing.T) {
 	}
 	if none, err := f.svc.Related(ctx, id.New(), "ruminasyon nedir", 5); err != nil || len(none) != 0 {
 		t.Fatalf("a workspace without a site: %+v %v", none, err)
+	}
+}
+
+func TestRelatedLeadsOnlyForThePageTheKeywordIsAbout(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SaveSite(ctx, f.ws, f.by, sitedomain.Settings{URL: root}); err != nil {
+		t.Fatal(err)
+	}
+	f.crawler.result = result(
+		htmlPage("blog/vaka-formulasyonu", "Vaka Formülasyonu Nedir? Adım Adım Örnek — psisula"),
+		// "psikolojik" holds "psikoloji" and "nedir" is in the title, but the page is about anamnez.
+		htmlPage("anamnez-formu", "Anamnez Nedir? Psikolojik Anamnez Formu, PDF ve Word — psisula"),
+		htmlPage("blog/terapi", "Terapi: psikoloji nedir ve nasıl işler"),
+		htmlPage("blog/rehber", "Rehber - Ruminasyon nedir? sorusu"),
+		htmlPage("blog/ruminasyon", "Ruminasyon nedir - kısa rehber"),
+	)
+	if _, err := f.svc.SaveSite(ctx, f.ws, f.by, sitedomain.Settings{URL: root}); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.svc.RunCrawl(ctx, f.jobs.last(t))
+
+	tests := []struct {
+		keyword string
+		leads   map[string]bool // address → whether it leads; only the pages found
+	}{
+		{"vaka formülasyonu nedir", map[string]bool{"blog/vaka-formulasyonu": true}},
+		// Both are found, neither is about it: a colon and a dash end the opening phrase.
+		{"psikoloji nedir", map[string]bool{"anamnez-formu": false, "blog/terapi": false}},
+		{"ruminasyon nedir", map[string]bool{"blog/rehber": false, "blog/ruminasyon": true}},
+		{"nedir nasıl", map[string]bool{"blog/terapi": false}}, // fillers name no topic
+	}
+	for _, tt := range tests {
+		t.Run(tt.keyword, func(t *testing.T) {
+			got, err := f.svc.Related(ctx, f.ws, tt.keyword, 10)
+			if err != nil || len(got) != len(tt.leads) {
+				t.Fatalf("got %+v, %v; want %v", got, err, tt.leads)
+			}
+			for _, r := range got {
+				want, ok := tt.leads[strings.TrimPrefix(r.URL, root)]
+				if !ok || r.Leads != want {
+					t.Fatalf("%s leads = %v, want %v (found: %v)", r.URL, r.Leads, want, ok)
+				}
+			}
+		})
 	}
 }
