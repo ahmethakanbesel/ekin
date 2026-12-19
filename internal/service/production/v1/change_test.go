@@ -47,7 +47,7 @@ func (a *fakeAgent) change(ctx context.Context, req claude.Request) (claude.Resu
 	changeLog.mu.Lock()
 	changeLog.seen = append(changeLog.seen, string(before))
 	changeLog.mu.Unlock()
-	if err := os.WriteFile(about, append(before, []byte("<meta name=\"description\" content=\"About us\">\n")...), 0o600); err != nil {
+	if err := os.WriteFile(about, append(before, []byte("<meta name=\"description\" content=\"About us\">\n"+a.changeExtra)...), 0o600); err != nil {
 		return claude.Result{}, err
 	}
 	_ = os.WriteFile(filepath.Join(req.Dir, agenttool.SummaryFile), []byte("Added the description. Fixes finding 1."), 0o600)
@@ -488,6 +488,71 @@ func TestGuardrailsHoldBackScheduledRuns(t *testing.T) {
 				now = now.AddDate(0, 0, 8) // the week has passed
 				if err := run(tt.trigger, 1); err != nil {
 					t.Fatalf("run after the week = %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestChangeLinksAreCheckedForTheReviewer(t *testing.T) {
+	tests := []struct {
+		name    string
+		extra   string
+		want    []string
+		wantNot []string
+	}{
+		{name: "a change with no new links has only the agent's notes", extra: "", wantNot: []string{"Ekin's checks"}},
+		{name: "a link to a crawled page is fine", extra: `<a href="/about">About</a>` + "\n", wantNot: []string{"Ekin's checks"}},
+		{name: "a link to a page the crawl does not know", extra: `<a href="/nowhere/">x</a>` + "\n",
+			want: []string{"Ekin's checks:\n- Links to /nowhere/, which is not a page in the latest crawl"}},
+		{name: "a link to a page that redirects or fails", extra: `<a href="/old/">x</a> <a href="/broken">y</a>` + "\n",
+			want: []string{"Links to /old/, which redirects to https://example.com/new/", "Links to /broken, which the latest crawl could not load (HTTP 404)"}},
+		{name: "new external links are named, and one that fails says so", extra: `<a href="https://ok.example/x">a</a> <a href="https://gone.example/y">b</a>` + "\n",
+			want: []string{"Adds a link to ok.example/x that the page did not have", "Adds a link to gone.example/y, which does not load (HTTP 404)"}},
+		{name: "an asset is not a page", extra: `<img src="/images/a.png">` + "\n", wantNot: []string{"Ekin's checks"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			cf := newChangeFixture(t, "")
+			cf.agent.changeExtra = tt.extra
+			if err := cf.siteRepo.ReplacePages(ctx, cf.ws, []sitedomain.Page{
+				{URL: "https://example.com/about", Status: 200, Title: "About"},
+				{URL: "https://example.com/old/", Status: 301, RedirectTo: "https://example.com/new/"},
+				{URL: "https://example.com/broken", Status: 404},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			svc := cf.hostWith(func(d *production.Deps) {
+				d.Sites, d.Repos, d.Pages = cf.sites, fakeRepos{snapshots: &n}, cf.sites.PagesAt
+				d.Links = func(_ context.Context, address string) (int, error) {
+					if strings.Contains(address, "gone.example") {
+						return 404, nil
+					}
+					return 200, nil
+				}
+			}).AddPublisher(fakePublisher{kind: pipelinedomain.KindChange})
+			desc := cf.findings[sitedomain.RuleDescMissing]
+			st, err := svc.QueueChange(ctx, cf.ws, id.New(), production.ChangeRequest{FindingIDs: []uuid.UUID{desc.ID()}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cf.drainOn(t, svc)
+			got, _ := svc.Get(ctx, cf.ws, st.ID())
+			if got.Lead().Status() != storydomain.StatusReview {
+				t.Fatalf("status %s (%s)", got.Lead().Status(), got.Lead().Failure())
+			}
+			revs, _ := svc.Revisions(ctx, cf.ws, st.ID(), got.Lead().ID())
+			notes := revs[0].Notes
+			for _, w := range tt.want {
+				if !strings.Contains(notes, w) {
+					t.Errorf("notes lack %q:\n%s", w, notes)
+				}
+			}
+			for _, w := range tt.wantNot {
+				if strings.Contains(notes, w) {
+					t.Errorf("notes have %q:\n%s", w, notes)
 				}
 			}
 		})

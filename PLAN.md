@@ -388,6 +388,14 @@ run fails and says so. And the idea step is shown up to 150 titles from the late
 the recent story titles, so ideas from other sources do not repeat the site. When a keyword is
 only mentioned by a page, the article still goes ahead and its brief names that page.
 
+## Checking a change's links
+
+A change draft is audited like an article. The links its patch adds (markdown, `href`/`src`
+and bare URLs; assets and links the patch also removes are ignored) go into the reviewer's notes:
+an internal link to a page the latest crawl does not know, one that redirects or failed to load;
+and every new external link, flagged to confirm and probed (up to five) for a 4xx or no answer.
+The agent may have taken such a link from third-party search text. Findings never fail a draft.
+
 ## Refreshing pages
 
 A `refresh` pipeline turns an open keyword that a page of the site already targets into a

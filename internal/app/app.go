@@ -242,6 +242,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		SERP:       paidSERP(wallet, seo),
 		Related:    site.Related,
 		Titles:     site.Titles,
+		Pages:      site.PagesAt,
 		Links:      linkProbe,
 		Log:        log.With(slog.String("component", "production")),
 	})

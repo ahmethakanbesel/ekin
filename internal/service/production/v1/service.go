@@ -216,6 +216,7 @@ type Service struct {
 	serp       SERP
 	related    Related
 	titles     Titles
+	pages      Pages
 	links      Links
 	publishers map[pipelinedomain.Kind]Publisher
 	log        *slog.Logger
@@ -259,6 +260,9 @@ type Deps struct {
 	// Titles is optional: it lets the planner see what the site already
 	// says, so new ideas do not repeat it.
 	Titles Titles
+	// Pages is optional: it lets a change's new internal links be checked
+	// against the crawl.
+	Pages Pages
 	// Links is optional: it reports the status a link answers (crawl.Probe), so
 	// the audit of a draft can say which of its unsourced links do not load.
 	Links Links
@@ -309,7 +313,7 @@ func NewService(cfg Config, d Deps) *Service {
 	return &Service{
 		cfg: cfg, stories: d.Stories, pipelines: d.Pipelines, knowledge: d.Knowledge, jobs: d.Jobs, tx: d.Tx,
 		blobs: d.Blobs, agent: d.Agent, renderer: d.Renderer, notifier: notifier, dedupe: d.Dedupe, seo: d.SEO, templates: d.Templates, voices: d.Voices,
-		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, titles: d.Titles, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
+		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, titles: d.Titles, pages: d.Pages, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
 	}
 }
 

@@ -89,3 +89,42 @@ func lengthCase(in *production.AuditInput, n, target int) {
 	in.Body = "Ruminasyon nedir? Kısa bir giriş.\n\n## Başlık\n\n" + strings.Repeat("kelime ", n-6)
 	in.Related, in.TargetWords = nil, target
 }
+
+func TestAddedLinks(t *testing.T) {
+	const head = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,5 @@\n"
+	tests := []struct {
+		name         string
+		patch        string
+		wantExternal string
+		wantInternal string
+	}{
+		{name: "markdown, html and json links", patch: head +
+			"+Bkz. [vaka](/blog/vaka-formulasyonu/) ve [yeni](https://www.example.org/a/b/?utm_source=x).\n" +
+			"+<a href=\"/olcekler/phq-9/\">PHQ-9</a> <a href='https://acme.com/guides/x'>x</a>\n" +
+			"+  \"url\": \"https://journal.example/paper.pdf\",\n",
+			wantExternal: "example.org/a/b,journal.example/paper.pdf", wantInternal: "/blog/vaka-formulasyonu/,/olcekler/phq-9/,/guides/x"},
+		{name: "a link the patch also removes is not new", patch: head +
+			"-Eski: [kaynak](https://ref.example/a) ve [sayfa](/old/)\n" +
+			"+Yeni cümle: [kaynak](https://ref.example/a) ve [sayfa](/old).\n",
+			wantExternal: "", wantInternal: ""},
+		{name: "assets and anchors are not pages", patch: head +
+			"+![şema](/images/sema.png) [indir](/downloads/form.pdf) [üste](#ust) [yaz](mailto:a@b.co) <img src=\"/img/a.webp\">\n",
+			wantExternal: "", wantInternal: ""},
+		{name: "file headers and context lines are not additions", patch: head +
+			" Eski satır [bağlantı](https://context.example/)\n+++ not a link line\n",
+			wantExternal: "", wantInternal: ""},
+		{name: "a link twice counts once", patch: head + "+[a](/x/) [b](/x) [c](https://e.example/p) [d](https://e.example/p/)\n",
+			wantExternal: "e.example/p", wantInternal: "/x/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ext, in := production.AddedLinks(tt.patch, "acme.com")
+			if got := strings.Join(ext, ","); got != tt.wantExternal {
+				t.Errorf("external = %q, want %q", got, tt.wantExternal)
+			}
+			if got := strings.Join(in, ","); got != tt.wantInternal {
+				t.Errorf("internal = %q, want %q", got, tt.wantInternal)
+			}
+		})
+	}
+}

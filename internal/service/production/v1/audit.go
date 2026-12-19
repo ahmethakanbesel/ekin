@@ -3,7 +3,9 @@ package production
 import (
 	"fmt"
 	"net/url"
+	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ahmethakanbesel/ekin/pkg/fold"
@@ -37,9 +39,11 @@ const (
 )
 
 var (
-	mdLink  = regexp.MustCompile(`!?\[[^\]]*\]\(\s*<?([^)\s>]+)`)
-	bareURL = regexp.MustCompile(`https?://[^\s)\]>"']+`)
-	mdImage = regexp.MustCompile(`!\[\s*\]\(`)
+	mdLink = regexp.MustCompile(`!?\[[^\]]*\]\(\s*<?([^)\s>]+)`)
+	// hrefAttr catches the links of HTML and Astro markup.
+	hrefAttr = regexp.MustCompile(`(?i)\b(?:href|src)\s*=\s*["']([^"']+)["']`)
+	bareURL  = regexp.MustCompile(`https?://[^\s)\]>"']+`)
+	mdImage  = regexp.MustCompile(`!\[\s*\]\(`)
 )
 
 // AuditArticle checks a drafted article the way a careful editor would before
@@ -97,7 +101,7 @@ func AuditArticle(in AuditInput) []string {
 func links(in AuditInput) (external, internal []string) {
 	seen := map[string]bool{}
 	own := strings.TrimPrefix(strings.ToLower(in.Own), "www.")
-	for _, raw := range append(captures(mdLink, in.Body), bareURL.FindAllString(in.Body, -1)...) {
+	for _, raw := range slices.Concat(captures(mdLink, in.Body), captures(hrefAttr, in.Body), bareURL.FindAllString(in.Body, -1)) {
 		u, err := url.Parse(strings.TrimRight(raw, ".,;:"))
 		if err != nil {
 			continue
@@ -215,4 +219,43 @@ func linksTo(paths, related []string) bool {
 		}
 	}
 	return false
+}
+
+// AddedLinks are the links a patch adds: external ones as "host/path" and
+// internal ones as paths. A link the patch also removes (text moved or
+// reworded around it) is not new, and neither are assets such as images,
+// styles and downloads, which are not pages.
+func AddedLinks(patch, own string) (external, internal []string) {
+	var added, removed strings.Builder
+	for line := range strings.Lines(patch) {
+		switch {
+		case strings.HasPrefix(line, "+++"), strings.HasPrefix(line, "---"):
+		case strings.HasPrefix(line, "+"):
+			added.WriteString(line[1:])
+		case strings.HasPrefix(line, "-"):
+			removed.WriteString(line[1:])
+		}
+	}
+	ext, in := links(AuditInput{Body: added.String(), Own: own})
+	oldExt, oldIn := links(AuditInput{Body: removed.String(), Own: own})
+	for _, e := range ext {
+		if !slices.Contains(oldExt, e) {
+			external = append(external, e)
+		}
+	}
+	seen := map[string]bool{}
+	for _, p := range in {
+		key := strings.TrimRight(p, "/")
+		switch path.Ext(key) {
+		case "", ".html", ".htm":
+		default:
+			continue // an asset, not a page
+		}
+		if seen[key] || slices.ContainsFunc(oldIn, func(o string) bool { return strings.TrimRight(o, "/") == key }) {
+			continue
+		}
+		seen[key] = true
+		internal = append(internal, p)
+	}
+	return external, internal
 }

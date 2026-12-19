@@ -62,9 +62,11 @@ import (
 // fakeAgent plays the authoring agent: it answers idea prompts with
 // structured JSON and "writes" deliverables into the working directory.
 type fakeAgent struct {
-	mu      sync.Mutex
-	prompts []claude.Request
-	titles  []string
+	// changeExtra is appended to the page a change draft edits.
+	changeExtra string
+	mu          sync.Mutex
+	prompts     []claude.Request
+	titles      []string
 	// seen holds article.md or narration/narration.txt as each draft
 	// found them, before writing.
 	seen []string

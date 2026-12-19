@@ -725,6 +725,9 @@ func (s *Service) relatedPages(ctx context.Context, st *storydomain.Story, d *st
 // "" when it is clean or is not an article that targets the site's own topic.
 // It never fails a draft: what it cannot check, it leaves out.
 func (s *Service) auditDraft(ctx context.Context, st *storydomain.Story, d *storydomain.Deliverable, dir string) string {
+	if d.IsChange() {
+		return s.auditChange(ctx, st, dir)
+	}
 	if d.Article() == nil || d.IsChange() || d.Role() != storydomain.RoleLead {
 		return ""
 	}
