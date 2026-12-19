@@ -306,3 +306,45 @@ func TestRefreshAddsSearchConsoleGaps(t *testing.T) {
 		})
 	}
 }
+
+func TestTriggerDueQueuesTheWeeklyRefreshOnce(t *testing.T) {
+	ctx := context.Background()
+	_, tx := dbtest.Open(t)
+	jobs := jobsvc.NewService(jobrepo.NewSQLite(tx), tx)
+	svc := seosvc.NewService(seorepo.NewSQLite(tx), settingsrepo.NewSQLite(tx), jobs, &noAgent{}, t.TempDir()).
+		WithResearch(func(context.Context) seosvc.Research { return &fakeResearch{} })
+	monday := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	now := monday
+	svc.WithClock(func() time.Time { return now })
+
+	workspace := func(name string, prof seodomain.Profile) uuid.UUID {
+		w, _ := workspacedomain.New(id.New(), name, time.UTC, time.Now())
+		_ = workspacerepo.NewSQLite(tx).Create(ctx, w)
+		if _, err := svc.SaveProfile(ctx, w.ID(), id.New(), prof); err != nil {
+			t.Fatal(err)
+		}
+		return w.ID()
+	}
+	ready := seodomain.Profile{Domain: "a.example", Country: "TR", Language: "tr", Topics: "kaygı", ProjectID: "p1", Weekly: true}
+	workspace("weekly", ready)
+	off := ready
+	off.Weekly = false
+	workspace("off", off)
+	noProject := ready
+	noProject.ProjectID = ""
+	workspace("not ready", noProject)
+
+	tick := func(at time.Time, want int) {
+		t.Helper()
+		now = at
+		n, err := svc.TriggerDue(ctx)
+		if err != nil || n != want {
+			t.Fatalf("at %v queued %d, %v; want %d", at, n, err, want)
+		}
+	}
+	tick(monday, 1)                     // the only workspace that asked and can refresh
+	tick(monday.Add(30*time.Second), 0) // the next tick finds the week taken
+	tick(monday.AddDate(0, 0, 5), 0)    // still the same ISO week
+	tick(monday.AddDate(0, 0, 7), 1)    // next week
+	tick(monday.AddDate(0, 0, 7).Add(time.Hour), 0)
+}

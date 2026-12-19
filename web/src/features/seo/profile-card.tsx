@@ -7,6 +7,7 @@ import { ChipInput } from "@/components/chip-input"
 import { Banner, ErrorState, ReadOnlyNote } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -18,6 +19,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Slider } from "@/components/ui/slider"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Row, shownError } from "@/features/pipelines/form-parts"
 import { toInt } from "@/features/pipelines/model"
@@ -65,6 +67,7 @@ type ProfileValues = {
   competitors: string[]
   maxDifficulty: number
   minVolume: string
+  weekly: boolean
 }
 
 function toValues(p: SEOProfile): ProfileValues {
@@ -78,6 +81,7 @@ function toValues(p: SEOProfile): ProfileValues {
     competitors: p.competitors ?? [],
     maxDifficulty: p.maxDifficulty || DEFAULT_MAX_DIFFICULTY,
     minVolume: p.minVolume ? String(p.minVolume) : "",
+    weekly: p.weekly ?? false,
   }
 }
 
@@ -143,6 +147,7 @@ function ProfileForm({
           competitors: value.competitors,
           maxDifficulty: value.maxDifficulty,
           minVolume: toInt(value.minVolume) ?? 0,
+          weekly: value.weekly,
         })
         toast.success(m.seo.profileSaved)
       } catch {
@@ -425,6 +430,22 @@ function ProfileForm({
               </Row>
             )
           }}
+        </form.Field>
+        <form.Field name="weekly">
+          {(field) => (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="seo-weekly">{m.seo.weekly}</FieldLabel>
+                <FieldDescription>{m.seo.weeklyHint}</FieldDescription>
+              </FieldContent>
+              <Switch
+                id="seo-weekly"
+                disabled={!canManage}
+                checked={field.state.value}
+                onCheckedChange={(next) => field.handleChange(next)}
+              />
+            </Field>
+          )}
         </form.Field>
         <form.Subscribe
           selector={(s) =>

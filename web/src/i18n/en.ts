@@ -1971,6 +1971,9 @@ export const en = {
     minVolume: "Min volume",
     minVolumeHint: "Skip keywords with fewer monthly searches.",
     minVolumeInvalid: "Enter a whole number, 0 or more.",
+    weekly: "Refresh every week",
+    weeklyHint:
+      "Looks for new keywords each week by itself: queries the site almost ranks for from Search Console, then OpenSEO research. It spends credits; articles still wait for your approval.",
     directTitle: "Direct OpenSEO research",
     directInactive:
       "These apply once an OpenSEO API key is set. Until then, refreshes go through the Claude Code plugin and use the domain and topics.",

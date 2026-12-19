@@ -446,6 +446,7 @@ func (a *App) Serve(ctx context.Context) error {
 	go schedule.Run(ctx, a.analytics, a.cfg.SchedulerTick, a.log.With(slog.String("component", "search-scheduler")))
 	go schedule.Run(ctx, a.conversion, a.cfg.SchedulerTick, a.log.With(slog.String("component", "conversion-scheduler")))
 	go schedule.Run(ctx, a.visibility, a.cfg.SchedulerTick, a.log.With(slog.String("component", "visibility-scheduler")))
+	go schedule.Run(ctx, a.seo, a.cfg.SchedulerTick, a.log.With(slog.String("component", "seo-scheduler")))
 	go a.sweep(ctx)
 	go a.flushNotifications(ctx)
 	go a.watchMerges(ctx)

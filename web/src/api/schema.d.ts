@@ -3100,6 +3100,8 @@ export interface components {
             maxDifficulty?: number;
             /** @description Monthly searches floor. */
             minVolume?: number;
+            /** @description Refresh the opportunities by itself once a week (spends OpenSEO credits when a key is set). */
+            weekly?: boolean;
             /** @description The most a direct refresh with this profile should spend. */
             readonly estimatedCredits?: number;
         };

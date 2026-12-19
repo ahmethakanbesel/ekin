@@ -172,6 +172,9 @@ type Profile struct {
 	Competitors   []string `json:"competitors,omitempty"`   // domains whose keywords to mine, at most MaxCompetitors
 	MaxDifficulty int      `json:"maxDifficulty,omitempty"` // keyword difficulty ceiling; 0 means DefaultMaxDifficulty
 	MinVolume     int      `json:"minVolume,omitempty"`     // monthly searches floor
+
+	// Weekly asks for a refresh once a week without anyone pressing the button.
+	Weekly bool `json:"weekly,omitempty"`
 }
 
 // Limits of a direct OpenSEO refresh.

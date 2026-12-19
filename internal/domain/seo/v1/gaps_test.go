@@ -1,6 +1,7 @@
 package seo_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	seodomain "github.com/ahmethakanbesel/ekin/internal/domain/seo/v1"
@@ -48,5 +49,17 @@ func TestStrikingDistance(t *testing.T) {
 	c := seodomain.StrikingDistance(queries[:1], nil, "", 50, 1)[0]
 	if c.Volume != 900 || c.Difficulty != -1 || c.Note == "" {
 		t.Fatalf("candidate = %+v", c)
+	}
+}
+
+func TestProfileWeeklySurvivesStorage(t *testing.T) {
+	raw, _ := json.Marshal(seodomain.Profile{Domain: "a.example", Weekly: true})
+	var p seodomain.Profile
+	if err := json.Unmarshal(raw, &p); err != nil || !p.Weekly {
+		t.Fatalf("%s -> %+v %v", raw, p, err)
+	}
+	var old seodomain.Profile // a profile saved before the setting existed
+	if err := json.Unmarshal([]byte(`{"domain":"a.example"}`), &old); err != nil || old.Weekly {
+		t.Fatalf("%+v %v", old, err)
 	}
 }

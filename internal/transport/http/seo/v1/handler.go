@@ -39,7 +39,7 @@ func (h *Handler) SaveSEOProfile(ctx context.Context, req gen.SaveSEOProfileRequ
 	p, err := h.svc.SaveProfile(ctx, req.WorkspaceId, pr.User.ID(), seodomain.Profile{
 		Domain: b.Domain, Country: b.Country, Language: string(b.Language), Topics: b.Topics,
 		ProjectID: deref(b.ProjectId), Seeds: derefList(b.Seeds), Competitors: derefList(b.Competitors),
-		MaxDifficulty: derefInt(b.MaxDifficulty), MinVolume: derefInt(b.MinVolume),
+		MaxDifficulty: derefInt(b.MaxDifficulty), MinVolume: derefInt(b.MinVolume), Weekly: b.Weekly != nil && *b.Weekly,
 	})
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func profileToWire(p seodomain.Profile) gen.SEOProfile {
 	return gen.SEOProfile{
 		Domain: p.Domain, Country: p.Country, Language: gen.Language(cmp.Or(p.Language, "en")), Topics: p.Topics,
 		ProjectId: &p.ProjectID, Seeds: &seeds, Competitors: &competitors, MaxDifficulty: &maxDifficulty, MinVolume: &minVolume,
-		EstimatedCredits: &est,
+		Weekly: &p.Weekly, EstimatedCredits: &est,
 	}
 }
 

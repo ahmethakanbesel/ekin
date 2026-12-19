@@ -363,6 +363,12 @@ is `search-console`, its volume is the window's impressions until a paid lookup 
 the real one, and its note says how often and how high it was shown. No connection, no figures
 or a read error leaves the pool as it was and never fails the refresh.
 
+The refresh itself runs by itself when the SEO profile says `weekly` (Settings › SEO, off by
+default because a refresh spends OpenSEO credits). The seo scheduler tick queues one `seo.refresh`
+for each such workspace per ISO week: the job's unique key names the workspace and the week, so
+ticking all week queues it once and a failed refresh waits for next week. A profile that cannot
+refresh yet (no OpenSEO project, no topics) is skipped. Articles still wait for approval.
+
 ## Keyword metrics
 
 `internal/adapter/dataforseo` builds parameters for, and parses results of, the o11

@@ -283,26 +283,69 @@ func (s *Service) SaveProfile(ctx context.Context, workspaceID, by uuid.UUID, p 
 
 // QueueRefresh queues a refresh from OpenSEO.
 func (s *Service) QueueRefresh(ctx context.Context, workspaceID uuid.UUID, count int) (*jobdomain.Job, error) {
+	j, _, err := s.queueRefresh(ctx, workspaceID, count, "")
+	return j, err
+}
+
+// queueRefresh queues the job, reporting false when uniqueKey was taken.
+func (s *Service) queueRefresh(ctx context.Context, workspaceID uuid.UUID, count int, uniqueKey string) (*jobdomain.Job, bool, error) {
 	p, err := s.Profile(ctx, workspaceID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if s.direct(ctx) != nil {
 		if p.ProjectID == "" {
-			return nil, apperror.New(apperror.ValidationFailed, "choose the OpenSEO project in the SEO settings first")
+			return nil, false, apperror.New(apperror.ValidationFailed, "choose the OpenSEO project in the SEO settings first")
 		}
 		if len(p.SeedList()) == 0 && len(p.Competitors) == 0 {
-			return nil, apperror.New(apperror.ValidationFailed, "set seed keywords, topics or competitor domains first")
+			return nil, false, apperror.New(apperror.ValidationFailed, "set seed keywords, topics or competitor domains first")
 		}
 	} else if p.Domain == "" && strings.TrimSpace(p.Topics) == "" {
-		return nil, apperror.New(apperror.ValidationFailed, "set the site domain or topics first")
+		return nil, false, apperror.New(apperror.ValidationFailed, "set the site domain or topics first")
 	}
 	if count <= 0 || count > 50 {
 		count = 20
 	}
 	payload, _ := json.Marshal(RefreshPayload{WorkspaceID: workspaceID, Count: count})
-	j, _, err := s.jobs.Enqueue(ctx, jobdomain.Spec{WorkspaceID: workspaceID, Queue: jobdomain.QueueAgent, Kind: KindRefresh, Payload: payload, MaxAttempts: 1})
-	return j, err
+	return s.jobs.Enqueue(ctx, jobdomain.Spec{WorkspaceID: workspaceID, Queue: jobdomain.QueueAgent, Kind: KindRefresh,
+		Payload: payload, MaxAttempts: 1, UniqueKey: uniqueKey})
+}
+
+// WeeklyCount is how many opportunities a weekly refresh asks for.
+const WeeklyCount = 20
+
+// TriggerDue queues the weekly refresh of every workspace that asked for one.
+// A job's unique key names the workspace and the ISO week, so ticking all week
+// queues it once, and a failed refresh is not retried until next week. A
+// workspace whose profile cannot refresh (no project, no topics) is skipped.
+func (s *Service) TriggerDue(ctx context.Context) (int, error) {
+	keys, err := s.settings.Keys(ctx, "seo:")
+	if err != nil {
+		return 0, err
+	}
+	year, week := s.now().UTC().ISOWeek()
+	n := 0
+	for _, key := range keys {
+		ws, err := uuid.Parse(strings.TrimPrefix(key, "seo:"))
+		if err != nil {
+			continue
+		}
+		p, err := s.Profile(ctx, ws)
+		if err != nil || !p.Weekly {
+			continue
+		}
+		unique := fmt.Sprintf("seo.refresh:%s:%d-W%02d", ws, year, week)
+		_, queued, err := s.queueRefresh(ctx, ws, WeeklyCount, unique)
+		switch {
+		case apperror.Is(err, apperror.ValidationFailed):
+			slog.DebugContext(ctx, "seo weekly refresh skipped", "workspace", ws, "err", err)
+		case err != nil:
+			return n, err
+		case queued:
+			n++
+		}
+	}
+	return n, nil
 }
 
 var refreshSchema = json.RawMessage(`{

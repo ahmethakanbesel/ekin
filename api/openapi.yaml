@@ -4584,6 +4584,9 @@ components:
           items: { type: string }
         maxDifficulty: { type: integer, minimum: 0, maximum: 100, description: "Keyword difficulty ceiling; 0 means 50." }
         minVolume: { type: integer, minimum: 0, description: Monthly searches floor. }
+        weekly:
+          type: boolean
+          description: Refresh the opportunities by itself once a week (spends OpenSEO credits when a key is set).
         estimatedCredits:
           type: integer
           readOnly: true
