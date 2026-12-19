@@ -122,3 +122,54 @@ func TestMetrics(t *testing.T) {
 		})
 	}
 }
+
+func TestQueryPages(t *testing.T) {
+	for name, open := range impls() {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			repo, ws, other := open(t)
+			qp := func(query, page string, clicks, impressions int, position float64) analyticsdomain.QueryPage {
+				return analyticsdomain.QueryPage{Query: query, Page: page, Clicks: clicks, Impressions: impressions, Position: position}
+			}
+			if got, err := repo.QueryPages(ctx, ws, "anything"); err != nil || len(got) != 0 {
+				t.Fatalf("nothing synced = %+v %v", got, err)
+			}
+			rows := []analyticsdomain.QueryPage{
+				qp("gad-7 türkçe", "https://x.test/downloads/gad-7.pdf", 26, 89, 3.7),
+				qp("gad-7 türkçe", "https://x.test/olcekler/gad-7/", 3, 60, 9),
+				qp("whodas 2.0 türkçe", "https://x.test/olcekler/whodas-2-0/", 2, 53, 8.6),
+				qp("Whodas  2.0 Türkçe", "https://x.test/olcekler/whodas-2-0/", 0, 4, 9), // folds alike, shown less: the first stays
+			}
+			if err := repo.ReplaceQueryPages(ctx, ws, rows); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.ReplaceQueryPages(ctx, other, []analyticsdomain.QueryPage{qp("gad-7 türkçe", "https://y.test/", 1, 1, 1)}); err != nil {
+				t.Fatal(err)
+			}
+			// Most clicks first, found however the keyword is cased or spaced.
+			got, err := repo.QueryPages(ctx, ws, "GAD-7  Türkçe")
+			if err != nil || len(got) != 2 || got[0].Page != "https://x.test/downloads/gad-7.pdf" || got[0].Clicks != 26 || got[1].Position != 9 {
+				t.Fatalf("gad-7 = %+v %v", got, err)
+			}
+			if got, _ := repo.QueryPages(ctx, ws, "whodas 2.0 türkçe"); len(got) != 1 || got[0].Impressions != 53 {
+				t.Fatalf("whodas = %+v", got)
+			}
+			// A sync replaces every row, and one workspace's rows are its own.
+			if err := repo.ReplaceQueryPages(ctx, ws, []analyticsdomain.QueryPage{qp("4at testi", "https://x.test/olcekler/4at/", 0, 39, 9)}); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := repo.QueryPages(ctx, ws, "gad-7 türkçe"); len(got) != 0 {
+				t.Fatalf("a replaced sync left %+v", got)
+			}
+			if got, _ := repo.QueryPages(ctx, other, "gad-7 türkçe"); len(got) != 1 {
+				t.Fatal("another workspace's rows were replaced")
+			}
+			if err := repo.ClearMetrics(ctx, ws); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := repo.QueryPages(ctx, ws, "4at testi"); len(got) != 0 {
+				t.Fatalf("cleared rows remain: %+v", got)
+			}
+		})
+	}
+}

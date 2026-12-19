@@ -35,6 +35,11 @@ type Repository interface {
 	// Top returns the keys with the most clicks (then impressions) in
 	// [start, end], at most limit.
 	Top(ctx context.Context, workspaceID uuid.UUID, dim analyticsdomain.Dimension, start, end time.Time, limit int) ([]KeyTotals, error)
+	// ReplaceQueryPages makes rows the workspace's query-to-page figures.
+	ReplaceQueryPages(ctx context.Context, workspaceID uuid.UUID, rows []analyticsdomain.QueryPage) error
+	// QueryPages returns the pages shown for query (compared by
+	// analyticsdomain.QueryKey), most clicks first, then most impressions.
+	QueryPages(ctx context.Context, workspaceID uuid.UUID, query string) ([]analyticsdomain.QueryPage, error)
 	// ClearMetrics drops the workspace's figures.
 	ClearMetrics(ctx context.Context, workspaceID uuid.UUID) error
 }

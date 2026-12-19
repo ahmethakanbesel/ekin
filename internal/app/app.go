@@ -243,6 +243,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		Related:    site.Related,
 		Titles:     site.Titles,
 		Pages:      site.PagesAt,
+		Ranking:    searchRanking{analyticsrepo.NewSQLite(tx)}.Ranking,
 		Links:      linkProbe,
 		Log:        log.With(slog.String("component", "production")),
 	})

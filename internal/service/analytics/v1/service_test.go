@@ -30,8 +30,10 @@ type fakeGoogle struct {
 	mu      sync.Mutex
 	queries []searchconsole.Query
 	failAI  bool
-	fail    error
-	refresh string
+	// failPairs refuses the query-and-page report alone.
+	failPairs bool
+	fail      error
+	refresh   string
 }
 
 func (*fakeGoogle) Configured() bool { return true }
@@ -62,6 +64,12 @@ func (g *fakeGoogle) Analytics(_ context.Context, _, _ string, q searchconsole.Q
 			return nil, errors.New("scope unavailable")
 		}
 		return []searchconsole.Row{{Keys: []string{q.End.Format(time.DateOnly)}, Clicks: 3, Impressions: 12}}, nil
+	}
+	if len(q.Dimensions) == 2 && q.Dimensions[0] == "query" {
+		if g.failPairs {
+			return nil, errors.New("pairs unavailable")
+		}
+		return []searchconsole.Row{{Keys: []string{"acme tools", "https://example.com/blog/x/"}, Clicks: 5, Impressions: 80, Position: 7}}, nil
 	}
 	var rows []searchconsole.Row
 	for d := q.Start; !d.After(q.End); d = d.Add(24 * time.Hour) {
@@ -246,5 +254,38 @@ func TestCallbackRefusesForeignState(t *testing.T) {
 	*f.clock = f.clock.Add(time.Hour)
 	if _, err := f.svc.Callback(ctx, f.state, "code"); !apperror.Is(err, apperror.BadRequest) {
 		t.Fatalf("expired state = %v", err)
+	}
+}
+
+func TestSyncStoresWhichPageRanksForWhichQuery(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.Callback(ctx, f.state, "code"); err != nil {
+		t.Fatal(err)
+	}
+	f.runSyncs(t)
+	got, err := f.repo.QueryPages(ctx, f.ws, "Acme  Tools")
+	if err != nil || len(got) != 1 || got[0].Page != "https://example.com/blog/x/" || got[0].Clicks != 5 || got[0].Position != 7 {
+		t.Fatalf("after the first sync = %+v %v", got, err)
+	}
+	// The query-and-page report failing alone is no reason to fail the sync of
+	// the figures behind the reports, and the rows from before stay.
+	f.google.failPairs = true
+	*f.clock = f.clock.Add(24 * time.Hour)
+	if n, _ := f.svc.TriggerDue(ctx); n != 1 {
+		t.Fatalf("due syncs = %d", n)
+	}
+	f.runSyncs(t) // fails the test if the sync errors
+	if c, _ := f.svc.Status(ctx, f.ws); c.LastError() != "" || !c.SyncedThrough().Equal(time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("connection after a failing pair report: through %v, error %q", c.SyncedThrough(), c.LastError())
+	}
+	if got, _ := f.repo.QueryPages(ctx, f.ws, "acme tools"); len(got) != 1 {
+		t.Fatalf("a refused report dropped the earlier rows: %+v", got)
+	}
+	if err := f.svc.Disconnect(ctx, f.ws); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.repo.QueryPages(ctx, f.ws, "acme tools"); len(got) != 0 {
+		t.Fatalf("a disconnected workspace keeps %+v", got)
 	}
 }

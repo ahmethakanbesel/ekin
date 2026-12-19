@@ -19,13 +19,15 @@ type InMemory struct {
 	mu      sync.RWMutex
 	conns   map[uuid.UUID]analyticsdomain.Snapshot
 	metrics map[uuid.UUID]map[analyticsdomain.Dimension][]analyticsdomain.Metric
+	pages   map[uuid.UUID][]analyticsdomain.QueryPage
 }
 
 var _ Repository = (*InMemory)(nil)
 
 // NewInMemory returns an empty InMemory.
 func NewInMemory() *InMemory {
-	return &InMemory{conns: map[uuid.UUID]analyticsdomain.Snapshot{}, metrics: map[uuid.UUID]map[analyticsdomain.Dimension][]analyticsdomain.Metric{}}
+	return &InMemory{conns: map[uuid.UUID]analyticsdomain.Snapshot{}, metrics: map[uuid.UUID]map[analyticsdomain.Dimension][]analyticsdomain.Metric{},
+		pages: map[uuid.UUID][]analyticsdomain.QueryPage{}}
 }
 
 func (r *InMemory) Connection(_ context.Context, ws uuid.UUID) (*analyticsdomain.Connection, error) {
@@ -129,9 +131,44 @@ func (r *InMemory) Top(ctx context.Context, ws uuid.UUID, dim analyticsdomain.Di
 	return out, nil
 }
 
+func (r *InMemory) ReplaceQueryPages(_ context.Context, ws uuid.UUID, rows []analyticsdomain.QueryPage) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var kept []analyticsdomain.QueryPage
+	for _, row := range rows {
+		i := slices.IndexFunc(kept, func(k analyticsdomain.QueryPage) bool {
+			return analyticsdomain.QueryKey(k.Query) == analyticsdomain.QueryKey(row.Query) && k.Page == row.Page
+		})
+		switch {
+		case i < 0:
+			kept = append(kept, row)
+		case row.Impressions > kept[i].Impressions:
+			kept[i] = row
+		}
+	}
+	r.pages[ws] = kept
+	return nil
+}
+
+func (r *InMemory) QueryPages(_ context.Context, ws uuid.UUID, query string) ([]analyticsdomain.QueryPage, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []analyticsdomain.QueryPage
+	for _, row := range r.pages[ws] {
+		if analyticsdomain.QueryKey(row.Query) == analyticsdomain.QueryKey(query) {
+			out = append(out, row)
+		}
+	}
+	slices.SortFunc(out, func(a, b analyticsdomain.QueryPage) int {
+		return cmp.Or(cmp.Compare(b.Clicks, a.Clicks), cmp.Compare(b.Impressions, a.Impressions), strings.Compare(a.Page, b.Page))
+	})
+	return out, nil
+}
+
 func (r *InMemory) ClearMetrics(_ context.Context, ws uuid.UUID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.metrics, ws)
+	delete(r.pages, ws)
 	return nil
 }

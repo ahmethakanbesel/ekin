@@ -180,7 +180,46 @@ func (r *SQLite) Top(ctx context.Context, workspaceID uuid.UUID, dim analyticsdo
 	return out, rows.Err()
 }
 
+func (r *SQLite) ReplaceQueryPages(ctx context.Context, workspaceID uuid.UUID, rows []analyticsdomain.QueryPage) error {
+	q := r.q.W(ctx)
+	if _, err := q.ExecContext(ctx, `DELETE FROM search_query_pages WHERE workspace_id = ?`, workspaceID.String()); err != nil {
+		return fmt.Errorf("clear query pages: %w", err)
+	}
+	for _, row := range rows {
+		// Two spellings that fold alike on one page keep the one shown more.
+		if _, err := q.ExecContext(ctx, `INSERT INTO search_query_pages (workspace_id, key, query, page, clicks, impressions, position)
+			VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET query = excluded.query, clicks = excluded.clicks,
+			impressions = excluded.impressions, position = excluded.position WHERE excluded.impressions > impressions`,
+			workspaceID.String(), analyticsdomain.QueryKey(row.Query), row.Query, row.Page, row.Clicks, row.Impressions, row.Position); err != nil {
+			return fmt.Errorf("put query page: %w", err)
+		}
+	}
+	return nil
+}
+
+func (r *SQLite) QueryPages(ctx context.Context, workspaceID uuid.UUID, query string) (_ []analyticsdomain.QueryPage, err error) {
+	rows, err := r.q.R(ctx).QueryContext(ctx, `SELECT query, page, clicks, impressions, position FROM search_query_pages
+		WHERE workspace_id = ? AND key = ? ORDER BY clicks DESC, impressions DESC, page`, workspaceID.String(), analyticsdomain.QueryKey(query))
+	if err != nil {
+		return nil, fmt.Errorf("query pages: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	var out []analyticsdomain.QueryPage
+	for rows.Next() {
+		var qp analyticsdomain.QueryPage
+		if err := rows.Scan(&qp.Query, &qp.Page, &qp.Clicks, &qp.Impressions, &qp.Position); err != nil {
+			return nil, err
+		}
+		out = append(out, qp)
+	}
+	return out, rows.Err()
+}
+
 func (r *SQLite) ClearMetrics(ctx context.Context, workspaceID uuid.UUID) error {
-	_, err := r.q.W(ctx).ExecContext(ctx, `DELETE FROM search_metrics WHERE workspace_id = ?`, workspaceID.String())
+	q := r.q.W(ctx)
+	if _, err := q.ExecContext(ctx, `DELETE FROM search_query_pages WHERE workspace_id = ?`, workspaceID.String()); err != nil {
+		return err
+	}
+	_, err := q.ExecContext(ctx, `DELETE FROM search_metrics WHERE workspace_id = ?`, workspaceID.String())
 	return err
 }

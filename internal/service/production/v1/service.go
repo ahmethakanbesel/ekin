@@ -216,6 +216,7 @@ type Service struct {
 	serp       SERP
 	related    Related
 	titles     Titles
+	ranking    Ranking
 	pages      Pages
 	links      Links
 	publishers map[pipelinedomain.Kind]Publisher
@@ -260,6 +261,9 @@ type Deps struct {
 	// Titles is optional: it lets the planner see what the site already
 	// says, so new ideas do not repeat it.
 	Titles Titles
+	// Ranking is optional: it tells the planner which page Google already
+	// shows for a keyword, so a page is refreshed rather than competed with.
+	Ranking Ranking
 	// Pages is optional: it lets a change's new internal links be checked
 	// against the crawl.
 	Pages Pages
@@ -271,6 +275,18 @@ type Deps struct {
 
 // Links reports the HTTP status an address finally answers.
 type Links func(ctx context.Context, address string) (int, error)
+
+// Ranked is a page Google shows for a search, with how it does there.
+type Ranked struct {
+	URL         string
+	Clicks      int
+	Impressions int
+	Position    float64
+}
+
+// Ranking lists the pages Google shows for a keyword, most clicks first (Search
+// Console, by query and page).
+type Ranking func(ctx context.Context, workspaceID uuid.UUID, keyword string) ([]Ranked, error)
 
 // Titles lists the titles of the site's pages, at most limit.
 type Titles func(ctx context.Context, workspaceID uuid.UUID, limit int) ([]string, error)
@@ -313,7 +329,7 @@ func NewService(cfg Config, d Deps) *Service {
 	return &Service{
 		cfg: cfg, stories: d.Stories, pipelines: d.Pipelines, knowledge: d.Knowledge, jobs: d.Jobs, tx: d.Tx,
 		blobs: d.Blobs, agent: d.Agent, renderer: d.Renderer, notifier: notifier, dedupe: d.Dedupe, seo: d.SEO, templates: d.Templates, voices: d.Voices,
-		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, titles: d.Titles, pages: d.Pages, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
+		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, titles: d.Titles, ranking: d.Ranking, pages: d.Pages, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
 	}
 }
 

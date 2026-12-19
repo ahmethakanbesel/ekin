@@ -404,3 +404,19 @@ func (q searchQueries) Queries(ctx context.Context, ws uuid.UUID, start, end tim
 	}
 	return out, nil
 }
+
+// searchRanking gives the production service the pages Search Console says
+// Google shows for a keyword.
+type searchRanking struct{ repo analyticsrepo.Repository }
+
+func (r searchRanking) Ranking(ctx context.Context, ws uuid.UUID, keyword string) ([]productionsvc.Ranked, error) {
+	rows, err := r.repo.QueryPages(ctx, ws, keyword)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]productionsvc.Ranked, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, productionsvc.Ranked{URL: row.Page, Clicks: row.Clicks, Impressions: row.Impressions, Position: row.Position})
+	}
+	return out, nil
+}

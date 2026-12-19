@@ -753,18 +753,33 @@ func (s *Service) room(ctx context.Context, workspaceID uuid.UUID, origin storyd
 	return want, nil
 }
 
+// rankedWithin is how far down the results a keyword counts as one the site
+// already ranks for.
+const rankedWithin = 30
+
 // withoutPage narrows a keyword filter to keywords no page of the site leads
 // for: a new article on one would compete with the page that already ranks, so
 // those wait for a refresh instead. The count says how many it passed over. A
 // site that is not crawled, or a failed lookup, passes every keyword.
 func (s *Service) withoutPage(ctx context.Context, ws uuid.UUID, filter func(string) bool) (func(string) bool, *int) {
 	skipped := new(int)
-	if s.related == nil {
+	if s.related == nil && s.ranking == nil {
 		return filter, skipped
 	}
 	return func(keyword string) bool {
 		if filter != nil && !filter(keyword) {
 			return false
+		}
+		// Google already shows the site for it: a page, or a file, ranks within reach.
+		if s.ranking != nil {
+			ranked, err := s.ranking(ctx, ws, keyword)
+			if err == nil && slices.ContainsFunc(ranked, func(r Ranked) bool { return r.Impressions >= rankMinImpressions && r.Position <= rankedWithin }) {
+				*skipped++
+				return false
+			}
+		}
+		if s.related == nil {
+			return true
 		}
 		pages, err := s.related(ctx, ws, keyword, 3)
 		if err == nil && slices.ContainsFunc(pages, func(r sitesvc.Related) bool { return r.Leads }) {

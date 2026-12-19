@@ -352,6 +352,8 @@ func (s *Service) RunSync(ctx context.Context, p SyncPayload) error {
 	}
 	property := c.Property()
 	pages, queries, ai, err := s.fetch(ctx, c, start, end)
+	var queryPages []analyticsdomain.QueryPage
+	var queryPagesOK bool
 	if err != nil {
 		if ctx.Err() != nil {
 			return err
@@ -364,6 +366,7 @@ func (s *Service) RunSync(ctx context.Context, p SyncPayload) error {
 		}
 		return err
 	}
+	queryPages, queryPagesOK = s.fetchQueryPages(ctx, c, start, end)
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		c, err := s.repo.Connection(ctx, p.WorkspaceID)
 		if err != nil {
@@ -380,6 +383,11 @@ func (s *Service) RunSync(ctx context.Context, p SyncPayload) error {
 		}
 		if ai != nil {
 			if err := s.repo.ReplaceMetrics(ctx, p.WorkspaceID, analyticsdomain.DimAIDaily, aiStart(end), end, ai); err != nil {
+				return err
+			}
+		}
+		if queryPagesOK {
+			if err := s.repo.ReplaceQueryPages(ctx, p.WorkspaceID, queryPages); err != nil {
 				return err
 			}
 		}
@@ -448,6 +456,36 @@ func (s *Service) fetch(ctx context.Context, c *analyticsdomain.Connection, star
 	// and backfills existing connections without re-fetching every page.
 	ai = s.fetchAI(ctx, access, c.Property(), end)
 	return pages, queries, ai, ctx.Err()
+}
+
+// fetchQueryPages reads which page Google shows for which query over the whole
+// window, one row per pair. It is best effort, like the AI report: when Google
+// refuses it, ok is false and the previous rows stay, so a failure here never
+// fails the sync of the figures the reports rest on.
+func (s *Service) fetchQueryPages(ctx context.Context, c *analyticsdomain.Connection, start, end time.Time) (out []analyticsdomain.QueryPage, ok bool) {
+	access, err := s.access(ctx, c)
+	if err != nil {
+		return nil, false
+	}
+	for from := 0; from < maxRows; from += pageSize {
+		rows, err := s.google(ctx).Analytics(ctx, access, c.Property(), searchconsole.Query{
+			Start: start, End: end, Dimensions: []string{"query", "page"}, RowLimit: pageSize, StartRow: from,
+		})
+		if err != nil {
+			return nil, false
+		}
+		for _, r := range rows {
+			if len(r.Keys) != 2 {
+				continue
+			}
+			out = append(out, analyticsdomain.QueryPage{Query: r.Keys[0], Page: r.Keys[1], Clicks: int(r.Clicks), Impressions: int(r.Impressions),
+				Position: r.Position})
+		}
+		if len(rows) < pageSize {
+			break
+		}
+	}
+	return out, true
 }
 
 func aiStart(end time.Time) time.Time {

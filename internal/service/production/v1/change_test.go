@@ -558,3 +558,78 @@ func TestChangeLinksAreCheckedForTheReviewer(t *testing.T) {
 		})
 	}
 }
+
+func TestRefreshUsesThePageSearchConsoleSaysRanks(t *testing.T) {
+	ctx := context.Background()
+	cf := newChangeFixture(t, "")
+	html := func(path, title string) sitedomain.Page {
+		return sitedomain.Page{URL: "https://example.com" + path, Status: 200, ContentType: "text/html", Title: title, Words: 800}
+	}
+	if err := cf.siteRepo.ReplacePages(ctx, cf.ws, []sitedomain.Page{
+		html("/olcekler/whodas-2-0/", "WHODAS 2.0 Ölçeği: Puanlama ve Yorumlama"), // never says "Türkçe"
+		html("/olcekler/audit-c/", "AUDIT-C Testi: Puanlama"),
+		{URL: "https://example.com/downloads/4at.pdf", Status: 200, ContentType: "application/pdf"},
+		html("/olcekler/4at/", "4AT Ölçeği: Puanlama"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cf.seo.Import(ctx, cf.ws, []seosvc.Item{
+		{Keyword: "whodas 2.0 türkçe", Language: "tr", Volume: 900, Difficulty: -1},
+		{Keyword: "whodas puanlama", Language: "tr", Volume: 800, Difficulty: -1},
+		{Keyword: "4at testi", Language: "tr", Volume: 700, Difficulty: -1},
+		{Keyword: "audit c testi", Language: "tr", Volume: 600, Difficulty: -1},
+	}, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	ranks := map[string][]production.Ranked{
+		// The PDF has the most clicks, but only a page can be edited.
+		"whodas 2.0 türkçe": {{URL: "https://example.com/downloads/whodas.pdf", Clicks: 26, Impressions: 89, Position: 3.7},
+			{URL: "https://example.com/olcekler/whodas-2-0", Clicks: 2, Impressions: 53, Position: 8.6}},
+		"whodas puanlama": {{URL: "https://example.com/olcekler/whodas-2-0/", Clicks: 1, Impressions: 20, Position: 12}}, // the same page: once per run
+		"4at testi":       {{URL: "https://example.com/downloads/4at.pdf", Clicks: 0, Impressions: 39, Position: 9}},     // a file only: nothing to edit
+		"audit c testi":   {{URL: "https://example.com/olcekler/audit-c/", Clicks: 0, Impressions: 2, Position: 6}},      // noise: the title rule decides
+	}
+	n := 0
+	svc := cf.hostWith(func(d *production.Deps) {
+		d.Sites, d.Repos, d.Pages = cf.sites, fakeRepos{snapshots: &n}, cf.sites.PagesAt
+		d.Ranking = func(_ context.Context, _ uuid.UUID, kw string) ([]production.Ranked, error) { return ranks[kw], nil }
+		d.Related = func(_ context.Context, _ uuid.UUID, kw string, _ int) ([]sitesvc.Related, error) {
+			if kw == "audit c testi" {
+				return []sitesvc.Related{{URL: "https://example.com/olcekler/audit-c/", Title: "AUDIT-C Testi: Puanlama", Words: 800, Targets: true, Leads: true}}, nil
+			}
+			return nil, nil // no title is about the other keywords
+		}
+		d.SERP = func(context.Context, uuid.UUID, string) (map[string]string, error) { return nil, nil }
+	}).AddPublisher(fakePublisher{kind: pipelinedomain.KindChange})
+	source, _ := pipelinedomain.NewRefreshSource("")
+	p, err := cf.pipelines.Create(ctx, cf.ws, pipelinedomain.Definition{Name: "Refresh", Language: pipelinedomain.Turkish,
+		Outputs: pipelinedomain.NewChangeOutputs(), Source: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: cf.ws, PipelineID: p.ID(), Trigger: "manual", Count: 5}); err != nil {
+		t.Fatal(err)
+	}
+	list, _, _ := svc.List(ctx, cf.ws, production.Filter{})
+	got := map[string]string{}
+	for _, st := range list {
+		got[st.Brief().Keyword] = st.Brief().PageURL
+	}
+	want := map[string]string{
+		"whodas 2.0 türkçe": "https://example.com/olcekler/whodas-2-0/",
+		"audit c testi":     "https://example.com/olcekler/audit-c/",
+	}
+	if len(got) != len(want) || got["whodas 2.0 türkçe"] != want["whodas 2.0 türkçe"] || got["audit c testi"] != want["audit c testi"] {
+		t.Fatalf("planned %v; want %v", got, want)
+	}
+	for _, st := range list {
+		ins := st.Brief().Instructions
+		hasLine := strings.Contains(ins, "Search Console shows this page for the search at position 9: 53 impressions, 2 clicks.")
+		if st.Brief().Keyword == "whodas 2.0 türkçe" && !hasLine {
+			t.Fatalf("instructions lack the page's own figures:\n%s", ins)
+		}
+		if st.Brief().Keyword == "audit c testi" && strings.Contains(ins, "Search Console shows this page") {
+			t.Fatalf("a noise row was reported as the page's figures:\n%s", ins)
+		}
+	}
+}

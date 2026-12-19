@@ -2161,3 +2161,50 @@ func TestSEOSourceLeavesKeywordsThatHaveAPageToARefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestSEOSourceSkipsKeywordsGoogleAlreadyShowsTheSiteFor(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name    string
+		ranked  []production.Ranked
+		want    string // the keyword planned; "" when the run fails
+		failure string
+	}{
+		{"a page within reach is left to a refresh", []production.Ranked{{URL: "https://acme.com/a/", Impressions: 53, Position: 8.6}}, "", "already has a page on the site (1 skipped)"},
+		{"a file counts: the site already ranks", []production.Ranked{{URL: "https://acme.com/x.pdf", Impressions: 89, Position: 3.7}}, "", "already has a page on the site (1 skipped)"},
+		{"far down the results is not ranking", []production.Ranked{{URL: "https://acme.com/a/", Impressions: 53, Position: 45}}, "kaygı testi", ""},
+		{"a handful of impressions is noise", []production.Ranked{{URL: "https://acme.com/a/", Impressions: 2, Position: 6}}, "kaygı testi", ""},
+		{"nothing shown", nil, "kaygı testi", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			if _, err := f.seo.Import(ctx, f.ws, []seosvc.Item{{Keyword: "kaygı testi", Language: "tr", Volume: 900, Difficulty: -1}}, "manual"); err != nil {
+				t.Fatal(err)
+			}
+			svc := f.hostWith(func(d *production.Deps) {
+				d.Ranking = func(context.Context, uuid.UUID, string) ([]production.Ranked, error) { return tt.ranked, nil }
+			}).AddPublisher(fakePublisher{kind: pipelinedomain.KindArticle})
+			article, _ := pipelinedomain.NewArticleSpec(900, nil)
+			outputs, _ := pipelinedomain.NewOutputs(nil, &article, "")
+			source, _ := pipelinedomain.NewSEOSource("Yetişkinler için yazılar.")
+			p, err := f.pipelines.Create(ctx, f.ws, pipelinedomain.Definition{Name: "SEO", Language: pipelinedomain.Turkish, Outputs: outputs, Source: source})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: f.ws, PipelineID: p.ID(), Trigger: "manual", Count: 1})
+			if tt.failure != "" {
+				if err == nil || !errors.Is(err, jobdomain.ErrPermanent) || !strings.Contains(err.Error(), tt.failure) {
+					t.Fatalf("run = %v; want %q", err, tt.failure)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if list, _, _ := svc.List(ctx, f.ws, production.Filter{}); len(list) != 1 || list[0].Brief().Keyword != tt.want {
+				t.Fatalf("planned %d stories; want one for %q", len(list), tt.want)
+			}
+		})
+	}
+}

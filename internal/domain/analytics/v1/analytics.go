@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
+	"github.com/ahmethakanbesel/ekin/pkg/fold"
 	"github.com/ahmethakanbesel/ekin/pkg/timeutil"
 )
 
@@ -201,6 +202,19 @@ type Metric struct {
 	Impressions int
 	Position    float64 // average position, 1 is the top
 }
+
+// QueryPage is how one page did for one query over the connection's window:
+// which page Google shows for it, and where.
+type QueryPage struct {
+	Query, Page string
+	Clicks      int
+	Impressions int
+	Position    float64 // average position, 1 is the top
+}
+
+// QueryKey is how queries are compared: folded, with single spaces, so a
+// keyword finds its rows however it is cased or spaced.
+func QueryKey(q string) string { return strings.Join(strings.Fields(fold.String(q)), " ") }
 
 // Totals sum metrics over days: position is averaged weighted by
 // impressions, as Search Console does.

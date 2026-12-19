@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -255,7 +256,23 @@ func (s *Service) planRefresh(ctx context.Context, p *pipelinedomain.Pipeline, o
 			taken[u] = true
 		}
 	}
+	ranks := map[string]Ranked{} // keyword → how Google shows the page for it
 	matches := func(keyword string) bool {
+		// Search Console knows which page Google shows for the search: that is the
+		// page to improve, whatever its title says. Without it, the page whose
+		// title is about the keyword.
+		page, rk, found, err := s.rankingPage(ctx, p.WorkspaceID(), keyword)
+		if err != nil {
+			lookup = err
+			return false
+		}
+		if found {
+			if taken[page.URL] {
+				return false
+			}
+			taken[page.URL], pages[fold.String(keyword)], ranks[fold.String(keyword)] = true, page, rk
+			return true
+		}
 		rel, err := s.related(ctx, p.WorkspaceID(), keyword, 3)
 		if err != nil {
 			lookup = err
@@ -296,7 +313,7 @@ func (s *Service) planRefresh(ctx context.Context, p *pipelinedomain.Pipeline, o
 			st, err := storydomain.New(storyID, storydomain.Plan{
 				WorkspaceID: p.WorkspaceID(), PipelineID: p.ID(), TraceID: jobdomain.TraceFrom(ctx), Origin: origin,
 				Language: p.Language(), Idea: idea, Outputs: p.Outputs(),
-				Brief: storydomain.Brief{Instructions: refreshInstructions(o, page, p.Source().Instructions()), Keyword: o.Keyword,
+				Brief: storydomain.Brief{Instructions: refreshInstructions(o, page, p.Source().Instructions(), ranks[fold.String(o.Keyword)]), Keyword: o.Keyword,
 					OpportunityID: o.ID, PageURL: page.URL, Production: prod},
 			}, id.New, s.now())
 			if err != nil {
@@ -322,7 +339,7 @@ func (s *Service) planRefresh(ctx context.Context, p *pipelinedomain.Pipeline, o
 
 // refreshInstructions tells the change agent which page to improve for which
 // search, and what is known about how it does.
-func refreshInstructions(o seodomain.Opportunity, page sitesvc.Related, guidance string) string {
+func refreshInstructions(o seodomain.Opportunity, page sitesvc.Related, guidance string, ranked Ranked) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Improve the page %s (“%s”, about %d words) so that it is the best answer to the search %q.\n\n", page.URL, page.Title, page.Words, o.Keyword)
 	if o.Volume > 0 {
@@ -330,6 +347,10 @@ func refreshInstructions(o seodomain.Opportunity, page sitesvc.Related, guidance
 	}
 	if o.Note != "" {
 		fmt.Fprintf(&b, "- %s\n", o.Note)
+	}
+	if ranked.URL != "" {
+		fmt.Fprintf(&b, "- Search Console shows this page for the search at position %.0f: %d impressions, %d clicks.\n",
+			ranked.Position, ranked.Impressions, ranked.Clicks)
 	}
 	b.WriteString("\nThe page already ranks, so keep what works: do not change its address, remove sections that carry its rankings or " +
 		"rewrite it wholesale. Make it clearly more useful than it is: answer the question directly in the opening, fill the gaps " +
@@ -684,4 +705,44 @@ func (s *Service) archiveChange(ctx context.Context, dir, prefix string, out map
 		return put(storydomain.ArtifactSummary, summary)
 	}
 	return nil
+}
+
+// Search Console rows below this many impressions are noise.
+const rankMinImpressions = 5
+
+// rankingPage is the page Search Console says Google shows for keyword that the
+// agent can improve: the one with the most clicks among the crawled, indexable
+// HTML pages (a PDF or another file ranks too, but is not a page to edit). found
+// is false when Search Console has nothing usable, and the title rule takes over.
+func (s *Service) rankingPage(ctx context.Context, ws uuid.UUID, keyword string) (sitesvc.Related, Ranked, bool, error) {
+	if s.ranking == nil || s.pages == nil {
+		return sitesvc.Related{}, Ranked{}, false, nil
+	}
+	ranked, err := s.ranking(ctx, ws, keyword)
+	if err != nil {
+		return sitesvc.Related{}, Ranked{}, false, err
+	}
+	ranked = slices.DeleteFunc(ranked, func(r Ranked) bool { return r.Impressions < rankMinImpressions })
+	if len(ranked) == 0 {
+		return sitesvc.Related{}, Ranked{}, false, nil
+	}
+	var urls []string
+	for _, r := range ranked {
+		trim := strings.TrimRight(r.URL, "/")
+		urls = append(urls, trim, trim+"/")
+	}
+	pages, err := s.pages(ctx, ws, urls)
+	if err != nil {
+		return sitesvc.Related{}, Ranked{}, false, err
+	}
+	crawled := map[string]sitedomain.Page{}
+	for _, pg := range pages {
+		crawled[strings.TrimRight(pg.URL, "/")] = pg
+	}
+	for _, r := range ranked {
+		if pg, ok := crawled[strings.TrimRight(r.URL, "/")]; ok && pg.HTML() && !pg.Noindex {
+			return sitesvc.Related{URL: pg.URL, Title: pg.Title, Words: pg.Words, Targets: true, Leads: true}, r, true, nil
+		}
+	}
+	return sitesvc.Related{}, Ranked{}, false, nil
 }

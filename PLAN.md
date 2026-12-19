@@ -379,6 +379,15 @@ room left. A held-back run fails for good with the reason in the job list, and t
 tick tries again. Runs a person starts are never held back. Paid lookups keep their own wallet
 and monthly caps.
 
+## Which page ranks for a query
+
+Each Search Console sync also fetches one aggregate row per query and page over the window and replaces
+the stored rows (`search_query_pages`; best effort, so a refused report keeps the earlier rows and never fails
+the sync). Planners ask it which page Google shows for a keyword. A refresh improves the crawled, indexable HTML page
+with the most clicks (a PDF ranks too, but there is nothing to edit), whatever its title says, and falls back to
+the title rule when Search Console has nothing usable (fewer than 5 impressions). An article pipeline also skips a
+keyword for which any page or file shows within the top 30.
+
 ## Not writing what the site already says
 
 Two layers, both free of model calls where it matters. An article pipeline that takes keywords
