@@ -102,8 +102,9 @@ person approved.
 - **Competitors**: a scheduled sitemap diff of each competitor's site records new and
   removed pages; new pages become signals for SEO opportunities and change ideas.
 - **Pipelines as playbooks**: pipelines gain `findings` (fix the most severe open
-  findings, N per run) and `visibility` (cover prompts where the brand is missing) as
-  source strategies, and `change` as an output.
+  findings, N per run), `visibility` (cover prompts where the brand is missing) and
+  `refresh` (improve the page that already targets a keyword) as source strategies, and
+  `change` as an output.
 
 Not in scope yet: visitor identification, outreach, CRM sync, ads, A/B tests, hosting.
 
@@ -368,6 +369,20 @@ default because a refresh spends OpenSEO credits). The seo scheduler tick queues
 for each such workspace per ISO week: the job's unique key names the workspace and the week, so
 ticking all week queues it once and a failed refresh waits for next week. A profile that cannot
 refresh yet (no OpenSEO project, no topics) is skipped. Articles still wait for approval.
+
+## Refreshing pages
+
+A `refresh` pipeline turns an open keyword that a page of the site already targets into a
+change to that page, rather than an article that would compete with it. The planner walks the
+ranked pool and keeps a keyword when `site.Related` finds a crawled page whose title or main
+heading holds every word of it (`Targets`). A keyword with no such page stays open for article
+pipelines. The story keeps the keyword, the opportunity and the page address; the change agent
+gets the page, the search figures the opportunity carries, the pipeline's guidance and, when a
+wallet is connected, the same `sources/serp.md` and `ranking-pages.md` an article gets (marked
+untrusted). It is told to keep the address, the voice and what already ranks, and to add what a
+searcher still needs. A page is refreshed once per run, and a page with a refresh of the same
+pipeline still waiting for review or merge is skipped, so two pull requests never edit one file.
+A rejected change frees its page; its keyword stays used.
 
 ## Keyword metrics
 

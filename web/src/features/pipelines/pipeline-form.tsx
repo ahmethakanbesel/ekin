@@ -37,6 +37,7 @@ import {
   LIMITS,
   chosenKinds,
   hasErrors,
+  makesChanges,
   toDefinition,
   validatePipeline,
   type KnownDocuments,
@@ -57,7 +58,7 @@ type Props = {
   onSubmit: (definition: PipelineDefinition) => Promise<void>
 }
 
-const SOURCE_KINDS: SourceKind[] = ["prompt", "knowledge", "seo", "visibility", "findings"]
+const SOURCE_KINDS: SourceKind[] = ["prompt", "knowledge", "seo", "refresh", "visibility", "findings"]
 
 /** What the instructions are called per source: a system prompt, guidance or a brief. */
 const instructionsCopy: Record<SourceKind, { label: string; hint: string }> = {
@@ -65,12 +66,13 @@ const instructionsCopy: Record<SourceKind, { label: string; hint: string }> = {
   knowledge: { label: m.pipelineForm.guidance, hint: m.pipelineForm.guidanceHint },
   seo: { label: m.pipelineForm.seoBrief, hint: m.pipelineForm.seoBriefHint },
   findings: { label: m.pipelineForm.findingsGuidance, hint: m.pipelineForm.findingsGuidanceHint },
+  refresh: { label: m.pipelineForm.refreshGuidance, hint: m.pipelineForm.refreshGuidanceHint },
   visibility: { label: m.pipelineForm.visibilityBrief, hint: m.pipelineForm.visibilityBriefHint },
 }
 
 const refsFieldMap = { refs: "source.refs" } as const
 
-const videoEnabledIn = (v: PipelineFormValues) => v.videoEnabled && v.source.kind !== "findings"
+const videoEnabledIn = (v: PipelineFormValues) => v.videoEnabled && !makesChanges(v.source.kind)
 
 const languageItems = LANGUAGES.map((l) => ({ value: l, label: m.values.language[l] }))
 
@@ -120,7 +122,7 @@ export function PipelineForm({
   const sourceKind = useStore(form.store, (s) => s.values.source.kind)
   const scheduled = useStore(form.store, (s) => s.values.scheduled)
   // A findings pipeline makes changes to the site only.
-  const videoEnabled = useStore(form.store, (s) => s.values.videoEnabled && s.values.source.kind !== "findings")
+  const videoEnabled = useStore(form.store, (s) => s.values.videoEnabled && !makesChanges(s.values.source.kind))
   const longVideo = useStore(form.store, (s) => videoEnabledIn(s.values) && s.values.video.format === "long")
   const articleEnabled = useStore(form.store, (s) => s.values.articleEnabled)
 
@@ -203,8 +205,10 @@ export function PipelineForm({
         description={m.pipelineForm.outputsHint}
         disabled={readOnly}
       >
-        {sourceKind === "findings" ? (
-          <p className="text-sm text-muted-foreground">{m.pipelineForm.changeOutput}</p>
+        {makesChanges(sourceKind) ? (
+          <p className="text-sm text-muted-foreground">
+            {sourceKind === "refresh" ? m.pipelineForm.refreshOutput : m.pipelineForm.changeOutput}
+          </p>
         ) : (
           <OutputsFields
             form={form}
@@ -219,7 +223,7 @@ export function PipelineForm({
       </Section>
 
       {/* House style */}
-      {sourceKind === "findings" ? null : (
+      {makesChanges(sourceKind) ? null : (
         <LayeredCard
           title={m.pipelineForm.sections.style}
           description={m.pipelineForm.styleHint}

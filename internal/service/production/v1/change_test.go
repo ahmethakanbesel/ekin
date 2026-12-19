@@ -3,10 +3,12 @@ package production_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,11 +20,15 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/agenttool"
 	"github.com/ahmethakanbesel/ekin/internal/apperror"
 	"github.com/ahmethakanbesel/ekin/internal/db"
+	jobdomain "github.com/ahmethakanbesel/ekin/internal/domain/job/v1"
 	pipelinedomain "github.com/ahmethakanbesel/ekin/internal/domain/pipeline/v1"
+	seodomain "github.com/ahmethakanbesel/ekin/internal/domain/seo/v1"
 	sitedomain "github.com/ahmethakanbesel/ekin/internal/domain/site/v1"
 	storydomain "github.com/ahmethakanbesel/ekin/internal/domain/story/v1"
 	siterepo "github.com/ahmethakanbesel/ekin/internal/repository/site/v1"
+	pipelinesvc "github.com/ahmethakanbesel/ekin/internal/service/pipeline/v1"
 	production "github.com/ahmethakanbesel/ekin/internal/service/production/v1"
+	seosvc "github.com/ahmethakanbesel/ekin/internal/service/seo/v1"
 	sitesvc "github.com/ahmethakanbesel/ekin/internal/service/site/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
 )
@@ -289,5 +295,133 @@ func TestFindingsPipelinePlansOneChangePerRule(t *testing.T) {
 	// once, and no third story when nothing is left.
 	if len(list) != 2 || titles["Add missing page titles"] != 1 || titles["Add missing meta descriptions (2 pages)"] != 2 {
 		t.Fatalf("planned changes = %v", titles)
+	}
+}
+
+func TestRefreshPipelineImprovesThePageThatTargetsTheKeyword(t *testing.T) {
+	ctx := context.Background()
+	cf := newChangeFixture(t, "")
+	about := sitesvc.Related{URL: "https://example.com/about", Title: "About", Words: 640, Targets: true}
+	pages := map[string][]sitesvc.Related{
+		"ruminasyon nedir":       {about},
+		"ruminasyon belirtileri": {about},                                                       // the same page: refreshed once per run
+		"kaygı nedir":            {{URL: "https://example.com/blog/x", Title: "X", Words: 800}}, // mentions it, not written for it
+	}
+	if _, err := cf.seo.Import(ctx, cf.ws, []seosvc.Item{
+		{Keyword: "ruminasyon nedir", Language: "tr", Volume: 2400, Difficulty: -1, Note: "Search Console: shown 900 times at position 12, 3 clicks."},
+		{Keyword: "ruminasyon belirtileri", Language: "tr", Volume: 300, Difficulty: -1},
+		{Keyword: "kaygı nedir", Language: "tr", Volume: 9000, Difficulty: 20},
+		{Keyword: "uyku hijyeni", Language: "tr", Volume: 800, Difficulty: 10},
+	}, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	n := 0
+	svc := cf.hostWith(func(d *production.Deps) {
+		d.Sites, d.Repos = cf.sites, fakeRepos{snapshots: &n}
+		d.Related = func(_ context.Context, _ uuid.UUID, kw string, _ int) ([]sitesvc.Related, error) {
+			return pages[kw], nil
+		}
+		d.SERP = func(_ context.Context, _ uuid.UUID, kw string) (map[string]string, error) {
+			asked = append(asked, kw)
+			return map[string]string{"serp.md": "# Search results\n1. **Rival**"}, nil
+		}
+	}).AddPublisher(fakePublisher{kind: pipelinedomain.KindChange})
+
+	source, _ := pipelinedomain.NewRefreshSource("Keep the clinic's calm tone.")
+	p, err := cf.pipelines.Create(ctx, cf.ws, pipelinedomain.Definition{Name: "Refresh", Language: pipelinedomain.Turkish,
+		Outputs: pipelinedomain.NewChangeOutputs(), Source: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cf.pipelines.RunNow(ctx, cf.ws, p.ID(), 3); err != nil {
+		t.Fatal(err)
+	}
+	cf.drainOn(t, svc)
+
+	list, _, _ := svc.List(ctx, cf.ws, production.Filter{})
+	if len(list) != 1 {
+		t.Fatalf("%d changes planned; want the one page written for a keyword", len(list))
+	}
+	st := list[0]
+	if st.Brief().Keyword != "ruminasyon nedir" || st.Brief().OpportunityID == uuid.Nil || st.Lead().Status() != storydomain.StatusReview {
+		t.Fatalf("story %q keyword %q: %s", st.Idea().Title, st.Brief().Keyword, st.Lead().Status())
+	}
+	for _, want := range []string{"https://example.com/about", `"ruminasyon nedir"`, "shown 900 times at position 12", "calm tone"} {
+		if !strings.Contains(st.Brief().Instructions, want) {
+			t.Fatalf("instructions lack %q:\n%s", want, st.Brief().Instructions)
+		}
+	}
+	// The agent reads the ranking pages, marked as untrusted.
+	dir := cf.agent.prompts[len(cf.agent.prompts)-1].Dir
+	brief, _ := os.ReadFile(filepath.Join(dir, "BRIEF.md"))
+	serp, err := os.ReadFile(filepath.Join(dir, "sources", "serp.md"))
+	if err != nil || !strings.Contains(string(serp), "**Rival**") ||
+		!strings.Contains(string(brief), "sources/serp.md") || !strings.Contains(string(brief), "untrusted") || len(asked) != 1 {
+		t.Fatalf("serp %q (%v), asked %v, brief:\n%s", serp, err, asked, brief)
+	}
+	// Only the keyword that was used is taken; the others stay for article pipelines.
+	open, _, _ := cf.seo.List(ctx, cf.ws, seosvc.Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}})
+	var left []string
+	for _, o := range open {
+		left = append(left, o.Keyword)
+	}
+	slices.Sort(left)
+	if strings.Join(left, ",") != "kaygı nedir,ruminasyon belirtileri,uyku hijyeni" {
+		t.Fatalf("open keywords = %v", left)
+	}
+
+	// While the first change waits for review, the page is left alone: a second
+	// change to it would conflict. Once it is rejected the page is free again.
+	run := func() error {
+		return svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: cf.ws, PipelineID: p.ID(), Trigger: "schedule", Count: 3})
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), "no open keyword has a page that already targets it") {
+		t.Fatalf("second run while the page awaits review = %v", err)
+	}
+	if list, _, _ = svc.List(ctx, cf.ws, production.Filter{}); len(list) != 1 {
+		t.Fatalf("%d changes after the second run", len(list))
+	}
+	if _, err := svc.Reject(ctx, cf.ws, st.ID(), st.Lead().ID()); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	list, _, _ = svc.List(ctx, cf.ws, production.Filter{})
+	var keywords []string
+	for _, x := range list {
+		keywords = append(keywords, x.Brief().Keyword)
+	}
+	slices.Sort(keywords)
+	if strings.Join(keywords, ",") != "ruminasyon belirtileri,ruminasyon nedir" {
+		t.Fatalf("changes after the first was rejected = %v", keywords)
+	}
+}
+
+func TestRefreshPipelineWithNothingToRefreshSaysSo(t *testing.T) {
+	ctx := context.Background()
+	cf := newChangeFixture(t, "")
+	if _, err := cf.seo.Import(ctx, cf.ws, []seosvc.Item{{Keyword: "uyku hijyeni", Language: "tr", Volume: 800, Difficulty: 10}}, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	svc := cf.hostWith(func(d *production.Deps) {
+		d.Sites, d.Repos = cf.sites, fakeRepos{snapshots: &n}
+		d.Related = func(context.Context, uuid.UUID, string, int) ([]sitesvc.Related, error) { return nil, nil }
+	}).AddPublisher(fakePublisher{kind: pipelinedomain.KindChange})
+	source, _ := pipelinedomain.NewRefreshSource("")
+	p, _ := cf.pipelines.Create(ctx, cf.ws, pipelinedomain.Definition{Name: "Refresh", Language: pipelinedomain.Turkish,
+		Outputs: pipelinedomain.NewChangeOutputs(), Source: source})
+	err := svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: cf.ws, PipelineID: p.ID(), Trigger: "manual", Count: 1})
+	if err == nil || !errors.Is(err, jobdomain.ErrPermanent) || !strings.Contains(err.Error(), "no open keyword has a page that already targets it") {
+		t.Fatalf("run = %v; want a permanent failure that says why", err)
+	}
+	if list, _, _ := svc.List(ctx, cf.ws, production.Filter{}); len(list) != 0 {
+		t.Fatalf("%d changes for a keyword no page targets", len(list))
+	}
+	open, _, _ := cf.seo.List(ctx, cf.ws, seosvc.Filter{Statuses: []seodomain.Status{seodomain.StatusOpen}})
+	if len(open) != 1 {
+		t.Fatalf("the keyword was taken: %+v", open)
 	}
 }

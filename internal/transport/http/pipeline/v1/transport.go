@@ -152,8 +152,13 @@ func parseSource(in gen.Source) (pipelinedomain.Source, error) {
 			return pipelinedomain.Source{}, apperror.New(apperror.ValidationFailed, "a findings source takes no document references")
 		}
 		return pipelinedomain.NewFindingsSource(in.Instructions)
+	case pipelinedomain.SourceRefresh:
+		if in.Refs != nil && len(*in.Refs) > 0 {
+			return pipelinedomain.Source{}, apperror.New(apperror.ValidationFailed, "a refresh source takes no document references")
+		}
+		return pipelinedomain.NewRefreshSource(in.Instructions)
 	}
-	return pipelinedomain.Source{}, apperror.New(apperror.ValidationFailed, "source kind must be prompt, knowledge, seo, findings or visibility")
+	return pipelinedomain.Source{}, apperror.New(apperror.ValidationFailed, "source kind must be prompt, knowledge, seo, findings, refresh or visibility")
 }
 
 func toWire(p *pipelinedomain.Pipeline) gen.Pipeline {

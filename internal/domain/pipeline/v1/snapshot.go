@@ -221,10 +221,12 @@ func sourceFromSnapshot(s SourceSnapshot) (Source, error) {
 		return NewTargetedSEOSource(s.Instructions, s.IncludeKeywords, s.ExcludeKeywords)
 	case SourceFindings:
 		return NewFindingsSource(s.Instructions)
+	case SourceRefresh:
+		return NewRefreshSource(s.Instructions)
 	case SourceVisibility:
 		return NewVisibilitySource(s.Instructions)
 	}
-	return Source{}, apperror.New(apperror.ValidationFailed, "source kind must be prompt, knowledge, seo, findings or visibility")
+	return Source{}, apperror.New(apperror.ValidationFailed, "source kind must be prompt, knowledge, seo, findings, refresh or visibility")
 }
 
 // SnapshotVideo returns v's persisted form.

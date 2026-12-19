@@ -3349,10 +3349,10 @@ export interface components {
         };
         Source: {
             /**
-             * @description prompt: ideas from the instructions. knowledge: ideas and facts from the referenced pages. seo: each idea targets one open keyword opportunity from the workspace's pool. findings: each change fixes the open site findings of the most severe rule left (change output only). visibility: each idea answers a buyer prompt that AI assistants answered without naming the brand in the latest check.
+             * @description prompt: ideas from the instructions. knowledge: ideas and facts from the referenced pages. seo: each idea targets one open keyword opportunity from the workspace's pool. findings: each change fixes the open site findings of the most severe rule left (change output only). refresh: each change improves a page of the site that already targets an open keyword opportunity (change output only). visibility: each idea answers a buyer prompt that AI assistants answered without naming the brand in the latest check.
              * @enum {string}
              */
-            kind: "prompt" | "knowledge" | "seo" | "findings" | "visibility";
+            kind: "prompt" | "knowledge" | "seo" | "findings" | "refresh" | "visibility";
             /** @description Required for prompt sources, where it acts as the system prompt; optional guidance for knowledge sources. */
             instructions: string;
             /** @description SEO only. Match any of these phrases, ignoring case, accents and punctuation. */

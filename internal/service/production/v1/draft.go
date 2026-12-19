@@ -662,8 +662,8 @@ func (s *Service) prepare(ctx context.Context, st *storydomain.Story, d *storydo
 }
 
 // writeSERP puts what is known about the pages ranking for an SEO story's
-// keyword in sources/serp.md and sources/ranking-pages.md, for the article that
-// targets it. It is best effort: a lookup that fails (no wallet, no budget,
+// keyword in sources/serp.md and sources/ranking-pages.md, for the article or
+// the page change that targets it. It is best effort: a lookup that fails (no wallet, no budget,
 // still running) leaves the draft without them, and the next draft asks again.
 // It reports which files are there.
 func (s *Service) writeSERP(ctx context.Context, st *storydomain.Story, d *storydomain.Deliverable, dir string) (serp, pages bool) {
@@ -671,7 +671,7 @@ func (s *Service) writeSERP(ctx context.Context, st *storydomain.Story, d *story
 		_ = os.Remove(filepath.Join(dir, "sources", name))
 	}
 	kw := st.Brief().Keyword
-	if s.serp == nil || kw == "" || d.Article() == nil || d.Role() != storydomain.RoleLead {
+	if s.serp == nil || kw == "" || (d.Article() == nil && !d.IsChange()) || d.Role() != storydomain.RoleLead {
 		return false, false
 	}
 	files, err := s.serp(ctx, st.WorkspaceID(), kw)

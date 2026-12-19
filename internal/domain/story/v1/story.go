@@ -112,6 +112,8 @@ type Brief struct {
 	// Keyword is the search term an SEO-sourced story targets.
 	Keyword       string    `json:"keyword,omitempty"`
 	OpportunityID uuid.UUID `json:"opportunityId,omitempty"`
+	// PageURL is the page of the site a refresh change improves for Keyword.
+	PageURL string `json:"pageUrl,omitempty"`
 	// SelfReview is the most rounds a fresh agent reviews each draft and
 	// the author fixes what it found; 0 for none.
 	SelfReview int `json:"selfReview,omitempty"`

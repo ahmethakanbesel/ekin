@@ -314,6 +314,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 
 func TestChangeRules(t *testing.T) {
 	findings, _ := pipeline.NewFindingsSource("")
+	refresh, _ := pipeline.NewRefreshSource("")
 	prompt, _ := pipeline.NewPromptSource("Keep pages fast.")
 	seo, _ := pipeline.NewSEOSource("Guides for founders.")
 	article, _ := pipeline.NewArticleSpec(900, nil)
@@ -326,6 +327,8 @@ func TestChangeRules(t *testing.T) {
 	}{
 		{"findings make changes", findings, pipeline.NewChangeOutputs(), true},
 		{"instructions make changes", prompt, pipeline.NewChangeOutputs(), true},
+		{"refreshing pages makes changes", refresh, pipeline.NewChangeOutputs(), true},
+		{"refreshing pages makes no article", refresh, articleOut, false},
 		{"findings make no article", findings, articleOut, false},
 		{"seo makes no change", seo, pipeline.NewChangeOutputs(), false},
 	}

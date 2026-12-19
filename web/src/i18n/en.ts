@@ -739,6 +739,7 @@ export const en = {
       knowledge: "Knowledge base",
       seo: "SEO keywords",
       findings: "Site findings",
+      refresh: "Pages to improve",
       visibility: "AI visibility gaps",
     },
     sourceKindHints: {
@@ -746,12 +747,18 @@ export const en = {
       knowledge: "Ideas and material come from referenced documents.",
       seo: "Each idea targets one open keyword opportunity from the workspace's pool.",
       findings: "Each change fixes the open findings of the most severe rule left on the Site page.",
+      refresh:
+        "Each change improves a page that already targets an open keyword, instead of writing an article that competes with it.",
       visibility: "Each idea answers a buyer prompt AI assistants answered without naming the brand.",
     },
     visibilityBrief: "Brief",
     visibilityBriefHint: "Tells the agent what to make for each question, for whom, and in what voice.",
     findingsGuidance: "Guidance (optional)",
     findingsGuidanceHint: "How fixes should be made: conventions to follow, files to leave alone.",
+    refreshGuidance: "Guidance (optional)",
+    refreshGuidanceHint: "How pages should be improved: tone to keep, sections to leave alone, claims to avoid.",
+    refreshOutput:
+      "This pipeline makes changes to the site's repository: each one improves the page that already targets one open keyword, using who ranks for it today, passes the site's build, and comes back for review as a diff. Keywords without such a page stay for article pipelines.",
     changeOutput:
       "This pipeline makes changes to the site's repository: each one fixes up to 10 findings of one rule, passes the site's build, and comes back for review as a diff. Approving it publishes through the site's repository settings.",
     systemPrompt: "System prompt",

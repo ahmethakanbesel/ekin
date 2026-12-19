@@ -253,6 +253,9 @@ func (s *Service) PlanRun(ctx context.Context, run pipelinesvc.RunPayload) error
 	if src.Kind() == pipelinedomain.SourceFindings {
 		return s.planFindings(ctx, p, origin, run.Count)
 	}
+	if src.Kind() == pipelinedomain.SourceRefresh {
+		return s.planRefresh(ctx, p, origin, run.Count)
+	}
 	req := ideaRequest{
 		WorkspaceID: p.WorkspaceID(), Language: p.Language(), Instructions: src.Instructions(),
 		Outputs: p.Outputs(), Count: run.Count,

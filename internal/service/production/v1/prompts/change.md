@@ -23,9 +23,18 @@ content and configuration, never generated output such as `dist/` or `public/` b
 {{- end}}
 4. Run `{{.Tool}} diff` and read the whole change as a reviewer would. Remove anything
    unrelated, then check again.
+{{- if .Keyword}}
+5. This change improves one page for the search "{{.Keyword}}". Find the page's source file
+   first, then read it whole before editing. Keep its address, its voice and what already
+   works; add what the search results in the brief show a searcher still needs, and do not
+   invent facts, studies, prices or quotes. Link to a page of the site only when it exists.
+6. Write `summary.md` for the reviewer, in English: a short paragraph on what you changed
+   and why (which gaps you filled), and anything you could not do, with the reason.
+{{- else}}
 5. Write `summary.md` for the reviewer, in English: a short paragraph on what you changed
    and why, then a list of the findings it fixes (by number in the brief) and anything you
    could not fix, with the reason.
+{{- end}}
 
 The only shell commands you can run are `{{.Tool}} build` and `{{.Tool}} diff`. When
 `summary.md` is written and the build passes, reply with one sentence summarising the change.

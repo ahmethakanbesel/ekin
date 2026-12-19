@@ -32,6 +32,10 @@ const (
 	// assistants answered without naming the brand in the latest check;
 	// instructions set the brief.
 	SourceVisibility SourceKind = "visibility"
+	// SourceRefresh means each idea improves a page of the site that already
+	// targets an open keyword opportunity, rather than writing a competing
+	// article. It makes changes only; instructions are optional guidance.
+	SourceRefresh SourceKind = "refresh"
 )
 
 // Source limits.
@@ -219,6 +223,20 @@ func NewFindingsSource(instructions string) (Source, error) {
 	}
 	return Source{kind: SourceFindings, instructions: instructions}, nil
 }
+
+// NewRefreshSource returns a source that improves the site's pages for the
+// keywords they already target, with optional instructions.
+func NewRefreshSource(instructions string) (Source, error) {
+	instructions, err := parseInstructions(instructions)
+	if err != nil {
+		return Source{}, err
+	}
+	return Source{kind: SourceRefresh, instructions: instructions}, nil
+}
+
+// MakesChanges reports whether the source can only produce changes to the
+// site's repository.
+func (s Source) MakesChanges() bool { return s.kind == SourceFindings || s.kind == SourceRefresh }
 
 // NewVisibilitySource returns a source that covers visibility gaps.
 // Instructions are required: they say what the content is for.

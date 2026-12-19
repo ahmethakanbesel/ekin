@@ -26,6 +26,9 @@ export type Orientation = Schemas["VideoSpec"]["orientation"]
 export type Lead = Schemas["DeliverableKind"]
 export type SourceKind = Schemas["Source"]["kind"]
 
+/** Sources whose pipelines only make changes to the site, with no article or video. */
+export const makesChanges = (kind: SourceKind) => kind === "findings" || kind === "refresh"
+
 export const ORIENTATIONS: Record<VideoFormat, Orientation[]> = {
   short: ["vertical", "square"],
   long: ["horizontal", "vertical", "square"],
@@ -290,7 +293,7 @@ export function toDefinition(v: PipelineFormValues): PipelineDefinition {
   const def: PipelineDefinition = {
     name: v.name.trim(),
     language: v.language,
-    outputs: v.source.kind === "findings" ? { lead: "change" } : toOutputs(v, v.language),
+    outputs: makesChanges(v.source.kind) ? { lead: "change" } : toOutputs(v, v.language),
     source: {
       kind: v.source.kind,
       instructions: v.source.instructions.trim(),
@@ -360,7 +363,7 @@ export function validatePipeline(v: PipelineFormValues, docs?: KnownDocuments): 
   if (!name) fields.name = t.nameRequired
   else if ([...name].length > LIMITS.name) fields.name = t.nameTooLong
 
-  const form = v.source.kind === "findings" ? undefined : validateOutputs(v, fields)
+  const form = makesChanges(v.source.kind) ? undefined : validateOutputs(v, fields)
 
   const instructions = v.source.instructions.trim()
   if ([...instructions].length > LIMITS.instructions) {
