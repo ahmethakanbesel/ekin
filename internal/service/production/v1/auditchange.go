@@ -1,11 +1,15 @@
 package production
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -13,6 +17,7 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/agenttool"
 	sitedomain "github.com/ahmethakanbesel/ekin/internal/domain/site/v1"
 	storydomain "github.com/ahmethakanbesel/ekin/internal/domain/story/v1"
+	storyrepo "github.com/ahmethakanbesel/ekin/internal/repository/story/v1"
 )
 
 // Pages looks up crawled pages by address.
@@ -38,6 +43,7 @@ func (s *Service) auditChange(ctx context.Context, st *storydomain.Story, dir st
 	}
 	external, internal := AddedLinks(string(raw), own)
 	var findings []string
+	findings = append(findings, s.overlaps(ctx, st, PatchFiles(raw))...)
 	findings = append(findings, s.checkInternal(ctx, st.WorkspaceID(), base, internal)...)
 	for i, key := range external {
 		if i == maxLinkFindings {
@@ -93,4 +99,94 @@ func (s *Service) checkInternal(ctx context.Context, ws uuid.UUID, base string, 
 		}
 	}
 	return out
+}
+
+// maxOverlapFindings bounds how many other changes one audit names.
+const maxOverlapFindings = 5
+
+// unsettled are the statuses of a change that has not reached the site:
+// still being written, waiting for review, or approved and not yet merged.
+var unsettled = []storydomain.Status{
+	storydomain.StatusQueued, storydomain.StatusDrafting, storydomain.StatusReview,
+	storydomain.StatusReady, storydomain.StatusPublishing, storydomain.StatusMerging,
+}
+
+// PatchFiles lists the files a patch touches, in order, once each.
+func PatchFiles(patch []byte) []string {
+	var out []string
+	sc := bufio.NewScanner(bytes.NewReader(patch))
+	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		if !strings.HasPrefix(line, "diff --git a/") {
+			continue
+		}
+		if _, p, ok := strings.Cut(line, " b/"); ok && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// overlaps names the other changes of the workspace that are still on their
+// way to the site and edit a file this one edits: they were written against
+// the same copy, so the second to be approved may not apply, or may undo the
+// first. It is best-effort and never fails a draft.
+func (s *Service) overlaps(ctx context.Context, st *storydomain.Story, mine []string) []string {
+	if len(mine) == 0 || s.blobs == nil {
+		return nil
+	}
+	stories, _, err := s.stories.List(ctx, st.WorkspaceID(), storyrepo.Filter{Limit: storyrepo.MaxListLimit})
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, other := range stories {
+		if other.ID() == st.ID() {
+			continue
+		}
+		for _, d := range other.Deliverables() {
+			if !d.IsChange() || !slices.Contains(unsettled, d.Status()) || d.Revision() == 0 {
+				continue
+			}
+			shared := s.sharedFiles(ctx, d, mine)
+			if len(shared) == 0 {
+				continue
+			}
+			if len(out) == maxOverlapFindings {
+				return append(out, "…and more changes that edit the same files.")
+			}
+			out = append(out, fmt.Sprintf("Edits %s, which the change %q (%s) also edits: approve one, then ask for a revision of the other so it is made against the updated site.",
+				strings.Join(shared[:min(len(shared), 3)], ", "), other.Idea().Title, d.Status()))
+		}
+	}
+	return out
+}
+
+// sharedFiles returns the files of mine that d's latest revision touches.
+func (s *Service) sharedFiles(ctx context.Context, d *storydomain.Deliverable, mine []string) []string {
+	rev, err := s.stories.Revision(ctx, d.ID(), d.Revision())
+	if err != nil {
+		return nil
+	}
+	key := rev.Artifacts[storydomain.ArtifactChange]
+	if key == "" {
+		return nil
+	}
+	r, _, err := s.blobs.Open(ctx, key)
+	if err != nil {
+		return nil
+	}
+	defer r.Close() //nolint:errcheck // read only
+	var m ChangeManifest
+	if err := json.NewDecoder(r).Decode(&m); err != nil {
+		return nil
+	}
+	var shared []string
+	for _, f := range m.Files {
+		if slices.Contains(mine, f.Path) {
+			shared = append(shared, f.Path)
+		}
+	}
+	return shared
 }

@@ -405,6 +405,13 @@ an internal link to a page the latest crawl does not know, one that redirects or
 and every new external link, flagged to confirm and probed (up to five) for a 4xx or no answer.
 The agent may have taken such a link from third-party search text. Findings never fail a draft.
 
+It also names the other changes of the workspace that are still on their way to the site (queued,
+drafting, in review, approved or merging) and edit a file this one edits. Changes are written against
+the same copy of the site, so the second one approved may not apply, or may undo the first; the note
+says to approve one and ask for a revision of the other. Each change is checked when it finishes, so
+whichever finishes second carries the note. Changes that are published, rejected or failed no longer
+count.
+
 ## Refreshing pages
 
 A `refresh` pipeline turns an open keyword that a page of the site already targets into a

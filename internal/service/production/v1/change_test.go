@@ -633,3 +633,61 @@ func TestRefreshUsesThePageSearchConsoleSaysRanks(t *testing.T) {
 		}
 	}
 }
+
+func TestChangesThatEditTheSameFileAreFlaggedForTheReviewer(t *testing.T) {
+	tests := []struct {
+		name    string
+		settle  string // what happens to the first change before the second is drafted
+		want    string
+		wantNot string
+	}{
+		{name: "the first change is still in review", settle: "", want: "also edits: approve one"},
+		{name: "the first change was rejected", settle: "reject", wantNot: "also edits"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			cf := newChangeFixture(t, "")
+			n := 0
+			svc := cf.hostWith(func(d *production.Deps) {
+				d.Sites, d.Repos = cf.sites, fakeRepos{snapshots: &n}
+			}).AddPublisher(fakePublisher{kind: pipelinedomain.KindChange})
+			desc := cf.findings[sitedomain.RuleDescMissing]
+			first, err := svc.QueueChange(ctx, cf.ws, id.New(), production.ChangeRequest{FindingIDs: []uuid.UUID{desc.ID()}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cf.drainOn(t, svc)
+			if tt.settle == "reject" {
+				if _, err := svc.Reject(ctx, cf.ws, first.ID(), first.Lead().ID()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			second, err := svc.QueueChange(ctx, cf.ws, id.New(), production.ChangeRequest{Instructions: "tighten the about page"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cf.drainOn(t, svc)
+			got, _ := svc.Get(ctx, cf.ws, second.ID())
+			revs, _ := svc.Revisions(ctx, cf.ws, second.ID(), got.Lead().ID())
+			notes := revs[0].Notes
+			if tt.want != "" && (!strings.Contains(notes, tt.want) || !strings.Contains(notes, "about.html")) {
+				t.Errorf("notes do not flag the overlap:\n%s", notes)
+			}
+			if tt.wantNot != "" && strings.Contains(notes, tt.wantNot) {
+				t.Errorf("notes flag an overlap that is settled:\n%s", notes)
+			}
+		})
+	}
+}
+
+func TestPatchFiles(t *testing.T) {
+	patch := "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-x\n+y\n" +
+		"diff --git a/dir/b c.md b/dir/b c.md\nnew file mode 100644\n" +
+		"diff --git a/a.txt b/a.txt\n"
+	got := production.PatchFiles([]byte(patch))
+	want := []string{"a.txt", "dir/b c.md"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("PatchFiles = %q; want %q", got, want)
+	}
+}
