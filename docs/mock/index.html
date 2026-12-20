@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stories · Ekin</title>
+    <link rel="stylesheet" href="stories.css" />
+    <script defer src="icons.js"></script>
+    <script defer src="covers.js"></script>
+    <script defer src="stories.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <b aria-hidden="true"
+          ><svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 21V11" />
+            <path
+              d="M12 14c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6Z"
+              fill="currentColor"
+            />
+            <path
+              d="M12 11c0-4.4 3.1-7 7-7 0 4.4-3.1 7-7 7Z"
+              fill="currentColor"
+            /></svg></b
+        >Ekin<button
+          data-icon="panel-left"
+          aria-label="Close navigation"
+          class="mobile toggle"
+        ></button>
+      </div>
+      <div class="workspace">
+        <b class="logo">▲</b>Forma Studio<span
+          data-icon="chevrons-up-down"
+        ></span>
+      </div>
+      <nav aria-label="Workspace">
+        <button id="find" data-icon="search">Search <kbd>⌘ K</kbd></button>
+        <h2>Studio</h2>
+        <button data-icon="layers" aria-current="page">
+          Stories <small id="pending"></small>
+        </button>
+        <span data-icon="workflow">Pipelines</span>
+        <span data-icon="book-open">Knowledge</span>
+        <span data-icon="images">Media library</span>
+        <span data-icon="panels-top-left">Templates</span>
+        <h2>Growth</h2>
+        <span data-icon="chart-no-axes-combined">SEO</span>
+        <span data-icon="radar">AI visibility</span>
+        <span data-icon="globe">Site</span>
+        <h2>Workspace</h2>
+        <span data-icon="activity">Jobs</span>
+        <span data-icon="users">Members</span>
+        <span data-icon="settings">Settings</span>
+      </nav>
+      <div class="profile">
+        <b>HK</b>
+        <div>Hakan<small>Workspace owner</small></div>
+        <span data-icon="chevrons-up-down"></span>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <button
+          class="toggle"
+          data-icon="panel-left"
+          aria-label="Toggle navigation"
+        ></button
+        ><i></i>Studio<span data-icon="chevron-right"></span
+        ><strong>Stories</strong>
+        <button
+          aria-label="Review notifications"
+          id="notifications"
+          data-icon="bell"
+        ></button>
+      </header>
+      <section>
+        <div class="heading">
+          <h1>Stories</h1>
+          <button class="primary" id="create" data-icon="plus">
+            New story
+          </button>
+        </div>
+        <div class="tools">
+          <div id="tabs"></div>
+          <div class="actions">
+            <label data-icon="search"
+              ><input
+                id="search"
+                type="search"
+                placeholder="Search stories"
+                aria-label="Search stories"
+            /></label>
+            <label data-icon="list-filter"
+              ><select aria-label="Filter by format" id="format">
+                <option value="">Filter</option>
+                <option>Video</option>
+                <option>Article</option>
+              </select></label
+            >
+            <div class="views">
+              <button
+                data-icon="layout-grid"
+                aria-label="Grid view"
+                aria-pressed="true"
+              ></button
+              ><button
+                data-icon="list"
+                aria-label="List view"
+                aria-pressed="false"
+              ></button>
+            </div>
+          </div>
+        </div>
+        <div id="feed"></div>
+        <p id="empty" hidden>
+          No matching stories. <button>Clear filters</button>
+        </p>
+      </section>
+    </main>
+    <dialog id="detail">
+      <form method="dialog">
+        <button aria-label="Close" data-icon="x"></button>
+      </form>
+      <article></article>
+    </dialog>
+    <dialog id="request">
+      <form id="draft">
+        <h2>New story</h2>
+        <label
+          >Story idea<textarea
+            required
+            maxlength="120"
+            placeholder="What should this story cover?"
+          ></textarea>
+        </label>
+        <label
+          >Format<select>
+            <option>Article</option>
+            <option>Video</option>
+          </select></label
+        >
+        <p>This mock keeps requests until you reload the page.</p>
+        <footer>
+          <button type="button">Cancel</button
+          ><button class="primary">Request story</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>
