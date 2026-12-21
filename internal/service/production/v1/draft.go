@@ -643,6 +643,7 @@ func (s *Service) prepare(ctx context.Context, st *storydomain.Story, d *storydo
 		}
 	case d.Role() == storydomain.RoleTranslation:
 		data["SourceLanguageName"] = languageName(st.Language())
+		_, data["HasCover"] = agenttool.CoverFile(dir)
 		if instructions, err = execute("translate.md", data); err != nil {
 			return t, err
 		}
@@ -938,6 +939,9 @@ func (s *Service) sourceDeliverable(ctx context.Context, st *storydomain.Story, 
 	switch {
 	case d.Role() == storydomain.RoleTranslation:
 		out.text = read(storydomain.ArtifactArticle)
+		if err := s.carryCover(ctx, rev, dir); err != nil {
+			return out, err
+		}
 		return out, os.WriteFile(filepath.Join(dir, "source.md"), []byte(out.text), 0o600)
 	case src.IsVideo():
 		out.text = "# Video script\n\n" + read(storydomain.ArtifactScript) + "\n\n# Video metadata\n\n" + read(storydomain.ArtifactMetadata)
@@ -948,6 +952,35 @@ func (s *Service) sourceDeliverable(ctx context.Context, st *storydomain.Story, 
 		return out, err
 	}
 	return out, os.WriteFile(filepath.Join(dir, "sources", "lead.md"), []byte(out.text), 0o600)
+}
+
+// carryCover puts the source article's featured image and its alt text
+// and credit in the translation's directory, so the translation is
+// published with the same image. A stale cover from an earlier draft goes
+// first; the source with none leaves the translation with none.
+func (s *Service) carryCover(ctx context.Context, source storydomain.Revision, dir string) error {
+	for _, old := range agenttool.CoverFiles(dir) {
+		_ = os.Remove(old)
+	}
+	_ = os.Remove(filepath.Join(dir, storydomain.ArtifactCoverMeta))
+	name, ok := source.CoverArtifact()
+	if !ok {
+		return nil
+	}
+	for _, n := range []string{name, storydomain.ArtifactCoverMeta} {
+		key, ok := source.Artifacts[n]
+		if !ok {
+			continue
+		}
+		raw, err := s.readBlob(ctx, key)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, n), raw, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) brief(st *storydomain.Story, d *storydomain.Deliverable, t task, src sourceMaterial) string {

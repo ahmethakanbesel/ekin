@@ -11,5 +11,10 @@ article in {{.LanguageName}}, for the same audience, with the same frontmatter k
   {{.LanguageName}} slug (lowercase ASCII, hyphens).
 - Keep embeds (lines like `<YouTube id="..." />`), links and numbers as they are.
 - Do not add or drop content.
+{{- if .HasCover}}
+- `cover.json` holds the alt text of the article's featured image, in
+  {{.SourceLanguageName}}. Translate its `alt` value into {{.LanguageName}} in place; leave
+  the other keys and the image alone.
+{{- end}}
 
 Reply with one sentence when done.

@@ -51,7 +51,7 @@ func (e Env) cover(file, alt string) error {
 	}
 	defer func() { _ = src.Close() }()
 	// Whatever the agent chose before goes: there is one cover.
-	for _, old := range coverFiles(e.Dir) {
+	for _, old := range CoverFiles(e.Dir) {
 		_ = os.Remove(old)
 	}
 	dest := e.path("cover." + ext)
@@ -74,8 +74,8 @@ func (e Env) cover(file, alt string) error {
 	return nil
 }
 
-// coverFiles are the cover images in dir.
-func coverFiles(dir string) []string {
+// CoverFiles are the cover images in dir.
+func CoverFiles(dir string) []string {
 	var out []string
 	matches, _ := filepath.Glob(filepath.Join(dir, "cover.*"))
 	for _, m := range matches {
@@ -89,7 +89,7 @@ func coverFiles(dir string) []string {
 // CoverFile is the article's featured image in dir, relative to it, and
 // whether it has one.
 func CoverFile(dir string) (string, bool) {
-	files := coverFiles(dir)
+	files := CoverFiles(dir)
 	if len(files) == 0 {
 		return "", false
 	}

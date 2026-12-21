@@ -2305,3 +2305,44 @@ func TestArticleDraftWithoutFeaturedImage(t *testing.T) {
 		t.Fatal("instructions ask for a featured image")
 	}
 }
+
+func TestTranslationKeepsTheArticlesFeaturedImage(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	host := f.hostWith(func(d *production.Deps) { d.Covers = takesCovers(true) })
+	article, _ := pipelinedomain.NewArticleSpec(900, []pipelinedomain.Language{pipelinedomain.English})
+	outputs, _ := pipelinedomain.NewOutputs(nil, &article, "")
+	source, _ := pipelinedomain.NewPromptSource("Kaygı üzerine.")
+	p, err := f.pipelines.Create(ctx, f.ws, pipelinedomain.Definition{Name: "A", Language: pipelinedomain.Turkish, Outputs: outputs, Source: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.pipelines.RunNow(ctx, f.ws, p.ID(), 1)
+	f.drainOn(t, host)
+	st := f.story(t)
+	if _, err := host.Approve(ctx, f.ws, st.ID(), st.Lead().ID(), id.New()); err != nil {
+		t.Fatal(err)
+	}
+	f.drainOn(t, host)
+	ds := f.story(t).Deliverables()
+	if len(ds) != 2 || ds[1].Role() != storydomain.RoleTranslation || ds[1].Status() != storydomain.StatusReview {
+		t.Fatalf("deliverables after approval = %d", len(ds))
+	}
+	revs, err := host.Revisions(ctx, f.ws, st.ID(), ds[1].ID())
+	if err != nil || len(revs) != 1 {
+		t.Fatalf("translation revisions = %d, %v", len(revs), err)
+	}
+	if name, ok := revs[0].CoverArtifact(); !ok || name != "cover.jpg" || revs[0].Artifacts[storydomain.ArtifactCoverMeta] == "" {
+		t.Fatalf("translation artifacts = %v; it should be published with the article's image", revs[0].ArtifactNames())
+	}
+	var brief claude.Request
+	for _, r := range f.agent.prompts {
+		if len(r.JSONSchema) == 0 && strings.Contains(r.Dir, ds[1].ID().String()) {
+			brief = r
+		}
+	}
+	instructions, _ := os.ReadFile(filepath.Join(brief.Dir, "INSTRUCTIONS.md"))
+	if !strings.Contains(string(instructions), "cover.json") {
+		t.Fatalf("the translator is not asked to translate the alt text:\n%s", instructions)
+	}
+}
