@@ -362,7 +362,7 @@ function StoryView({
     docked &&
     canEdit &&
     !review.editing &&
-    (sitting || selected.status === "review")
+    (sitting || selected.status === "review" || revisable)
 
   return (
     <div
