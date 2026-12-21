@@ -9,3 +9,8 @@ bench
 docs
 site
 .impeccable
+hack
+brand
+deploy
+.claude
+**/*_test.go
