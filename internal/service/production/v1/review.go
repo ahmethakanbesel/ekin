@@ -399,7 +399,13 @@ func (s *Service) reusePreview(ctx context.Context, st *storydomain.Story, d *st
 // RequestChanges sends a deliverable back to the agent with feedback.
 func (s *Service) RequestChanges(ctx context.Context, workspaceID, storyID, deliverableID uuid.UUID, fb storydomain.Feedback) (*storydomain.Story, error) {
 	return s.change(ctx, workspaceID, storyID, func(ctx context.Context, st *storydomain.Story) error {
-		if err := st.RequestChanges(deliverableID, fb, s.now()); err != nil {
+		// A published article asks for a revision of its live page; any
+		// other deliverable goes back to the agent from review.
+		if d, err := st.Deliverable(deliverableID); err == nil && d.Status() == storydomain.StatusPublished {
+			if err := st.Revise(deliverableID, fb, s.now()); err != nil {
+				return err
+			}
+		} else if err := st.RequestChanges(deliverableID, fb, s.now()); err != nil {
 			return err
 		}
 		d, _ := st.Deliverable(deliverableID)

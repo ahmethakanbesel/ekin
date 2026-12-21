@@ -2346,3 +2346,61 @@ func TestTranslationKeepsTheArticlesFeaturedImage(t *testing.T) {
 		t.Fatalf("the translator is not asked to translate the alt text:\n%s", instructions)
 	}
 }
+
+// A published article goes back to the agent on a reviewer's notes, its
+// page stays live meanwhile, and approving the revision publishes over it.
+func TestPublishedArticleCanBeRevised(t *testing.T) {
+	ctx := context.Background()
+	f, st := articleFixture(t)
+	d := st.Lead()
+	if _, err := f.svc.Approve(ctx, f.ws, st.ID(), d.ID(), id.New()); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	live := f.story(t).Lead()
+	if live.Status() != storydomain.StatusPublished || live.Revision() != 1 {
+		t.Fatalf("before the revision: %s r%d", live.Status(), live.Revision())
+	}
+	first := live.Publication().At
+
+	fb, _ := storydomain.NewFeedback([]storydomain.Note{{Text: "Girişi kısalt", Scope: storydomain.ScopeAll}}, id.New(), time.Now())
+	st2, err := f.svc.RequestChanges(ctx, f.ws, st.ID(), d.ID(), fb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := st2.Lead(); got.Status() != storydomain.StatusQueued || !got.Revising() {
+		t.Fatalf("after asking for a revision: %s, revising %v", got.Status(), got.Revising())
+	}
+	f.drain(t)
+	got := f.story(t).Lead()
+	if got.Status() != storydomain.StatusReview || got.Revision() != 2 || !got.Revising() || got.Publication() == nil {
+		t.Fatalf("revised draft: %s r%d revising %v", got.Status(), got.Revision(), got.Revising())
+	}
+	f.agent.mu.Lock()
+	last := f.agent.prompts[len(f.agent.prompts)-1].Prompt
+	f.agent.mu.Unlock()
+	if !strings.Contains(last, "Girişi kısalt") || !strings.Contains(last, "already published") {
+		t.Fatalf("the agent was not told to revise a live article:\n%s", last)
+	}
+	if _, err := f.svc.Approve(ctx, f.ws, st.ID(), d.ID(), id.New()); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	done := f.story(t).Lead()
+	if done.Status() != storydomain.StatusPublished || done.Revising() || done.Revision() != 2 || !done.Publication().Since().Equal(first) {
+		t.Fatalf("after the revision went out: %s r%d revising %v, %+v", done.Status(), done.Revision(), done.Revising(), done.Publication())
+	}
+
+	// Dropping a revision leaves the page as published.
+	if _, err := f.svc.RequestChanges(ctx, f.ws, st.ID(), d.ID(), fb); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	if _, err := f.svc.Reject(ctx, f.ws, st.ID(), d.ID()); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	if got := f.story(t).Lead(); got.Status() != storydomain.StatusPublished || got.Revision() != 3 {
+		t.Fatalf("after dropping the revision: %s r%d", got.Status(), got.Revision())
+	}
+}

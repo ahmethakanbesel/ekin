@@ -227,6 +227,18 @@ type Publication struct {
 	ExternalID  string       `json:"externalId"`
 	At          time.Time    `json:"at"`
 	PullRequest *PullRequest `json:"pullRequest,omitempty"`
+	// FirstAt is when the page first went live, set once a published
+	// article has been revised: At moves to each revision's publication,
+	// FirstAt stays, and the page keeps its publication date.
+	FirstAt time.Time `json:"firstAt,omitzero"`
+}
+
+// Since is when the page first went live.
+func (p Publication) Since() time.Time {
+	if !p.FirstAt.IsZero() {
+		return p.FirstAt
+	}
+	return p.At
 }
 
 // PullRequest is the pull request a deliverable went out as.
@@ -296,6 +308,32 @@ func (d *Deliverable) UpdatedAt() time.Time                 { return d.updatedAt
 func (d *Deliverable) Clip() *Clip                          { return d.clip }
 func (d *Deliverable) IsVideo() bool                        { return d.kind == pipelinedomain.KindVideo }
 func (d *Deliverable) IsChange() bool                       { return d.kind == pipelinedomain.KindChange }
+
+// Revising reports whether d is a published article whose next version
+// is on its way: being written, in review or going out. Its page stays
+// live, as the publication it still carries, until the revision replaces it.
+func (d *Deliverable) Revising() bool {
+	if d.published == nil {
+		return false
+	}
+	switch d.status {
+	case StatusQueued, StatusDrafting, StatusReview, StatusReady, StatusPublishing:
+		return true
+	case StatusFailed:
+		return d.failedStep != StatusMerging
+	}
+	return false
+}
+
+// restoreLive puts back the publication an article had before its
+// revision's pull request, and reports whether there was one.
+func (d *Deliverable) restoreLive() bool {
+	if d.published == nil || d.published.FirstAt.IsZero() {
+		return false
+	}
+	d.published = &Publication{URL: d.published.URL, ExternalID: d.published.ExternalID, At: d.published.FirstAt, FirstAt: d.published.FirstAt}
+	return true
+}
 
 // Revision is one agent pass over a deliverable: what was asked (the
 // feedback, if any) and what came out (artifact blob keys by name).
@@ -590,6 +628,26 @@ func (s *Story) RequestChanges(id uuid.UUID, fb Feedback, now time.Time) error {
 	return nil
 }
 
+// Revise sends a published article back to the agent with a reviewer's
+// notes. The page stays live while the new revision is written and
+// reviewed; approving it publishes over the same page. Only a published
+// article can be revised: not a video, a site change or an article whose
+// pull request is still open.
+func (s *Story) Revise(id uuid.UUID, fb Feedback, now time.Time) error {
+	d, err := s.find(id, StatusPublished)
+	if err != nil {
+		return err
+	}
+	if d.article == nil || d.kind != pipelinedomain.KindArticle || d.published == nil {
+		return apperror.New(apperror.InvalidTransition, "only a published article can be revised")
+	}
+	d.pending = &fb
+	d.failure, d.failedStep = "", ""
+	d.set(StatusQueued, now)
+	s.touch(now)
+	return nil
+}
+
 // Approve accepts a deliverable in review. Videos need a final render;
 // articles are ready at once. Approving an article adds its
 // translations. It returns the deliverables that became queued. Derived
@@ -666,6 +724,13 @@ func (s *Story) Reject(id uuid.UUID, now time.Time) error {
 	d, err := s.find(id, StatusReview, StatusFailed, StatusQueued, StatusWaiting)
 	if err != nil {
 		return err
+	}
+	if d.Revising() || (d.status == StatusFailed && d.restoreLive()) {
+		// Dropping a revision leaves the published article as it was.
+		d.pending, d.failure, d.failedStep = nil, "", ""
+		d.set(StatusPublished, now)
+		s.touch(now)
+		return nil
 	}
 	d.set(StatusRejected, now)
 	for _, other := range s.deliverables {
@@ -753,7 +818,9 @@ func (s *Story) Retry(id uuid.UUID, now time.Time) (Status, error) {
 	case StatusMerging:
 		// The pull request was closed: publishing again opens a new one.
 		next = StatusReady
-		d.published = nil
+		if !d.restoreLive() {
+			d.published = nil
+		}
 	case StatusRendering, StatusFinalizing:
 	default:
 		next = StatusQueued
@@ -805,6 +872,9 @@ func (s *Story) Published(id uuid.UUID, pub Publication, now time.Time) error {
 		next = StatusMerging
 	}
 	pub.At = timeutil.Normalize(now)
+	if old := d.published; old != nil {
+		pub.FirstAt = old.Since()
+	}
 	d.published = &pub
 	d.set(next, now)
 	s.touch(now)

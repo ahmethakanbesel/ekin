@@ -461,3 +461,93 @@ func TestTakesFeaturedImage(t *testing.T) {
 		t.Fatal("only the workspace with a mapping takes featured images")
 	}
 }
+
+// revisingRequest is a request to publish the revision of an article
+// that went live as slug on liveAt.
+func revisingRequest(t *testing.T, ws uuid.UUID, article, slug string, liveAt time.Time) productionsvc.PublishRequest {
+	t.Helper()
+	req := request(t, pipelinedomain.KindArticle, map[string]string{storydomain.ArtifactArticle: article}, nil)
+	req.WorkspaceID = ws
+	st, d := req.Story, req.Story.Lead()
+	fb, err := storydomain.NewFeedback([]storydomain.Note{{Text: "tighten", Scope: storydomain.ScopeAll}}, id.New(), liveAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []func() error{
+		func() error { _, err := st.StartDrafting(d.ID(), liveAt); return err },
+		func() error { _, err := st.Drafted(d.ID(), nil, "", "", storydomain.Measures{}, liveAt); return err },
+		func() error { _, err := st.Approve(d.ID(), id.New(), id.New, liveAt); return err },
+		func() error { return st.StartPublishing(d.ID(), id.New(), liveAt) },
+		func() error {
+			return st.Published(d.ID(), storydomain.Publication{URL: "https://example.com/blog/" + slug + "/", ExternalID: slug}, liveAt)
+		},
+		func() error { return st.Revise(d.ID(), fb, liveAt.Add(time.Hour)) },
+		func() error { _, err := st.StartDrafting(d.ID(), liveAt.Add(time.Hour)); return err },
+		func() error {
+			_, err := st.Drafted(d.ID(), nil, "", "", storydomain.Measures{}, liveAt.Add(time.Hour))
+			return err
+		},
+		func() error { _, err := st.Approve(d.ID(), id.New(), id.New, liveAt.Add(time.Hour)); return err },
+		func() error { return st.StartPublishing(d.ID(), id.New(), liveAt.Add(time.Hour)) },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return req
+}
+
+func TestRevisedArticleKeepsItsDateAndAddress(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t, nil)
+	ws := id.New()
+	dir := t.TempDir()
+	if _, err := svc.SaveBlog(ctx, ws, publishingsvc.BlogInput{BlogTarget: publishingdomain.BlogTarget{
+		Kind: publishingdomain.BlogDir, Dir: dir, ContentDir: "blog", SiteURL: "https://example.com", DefaultLocale: "tr",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	article := func(slug string) string {
+		return "---\ntitle: \"Ruminasyon nedir\"\ndescription: \"" + strings.Repeat("açıklama ", 12) + "\"\nslug: " + slug + "\ntags: [ruminasyon]\n---\n\n" + strings.Repeat("kelime ", 200)
+	}
+	liveAt := time.Date(2026, 3, 9, 10, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name, slug string
+		wantErr    string
+	}{
+		{name: "same address", slug: "ruminasyon-nedir"},
+		{name: "another address is refused", slug: "yeni-adres", wantErr: "keeps its address"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := revisingRequest(t, ws, article(tt.slug), "ruminasyon-nedir", liveAt)
+			pub, err := svc.Article().Publish(ctx, req)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("publish = %+v, %v; want error with %q", pub, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, "blog/tr/ruminasyon-nedir.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(raw), `pubDate: "2026-03-09"`) {
+				t.Fatalf("a revision moved the publication date:\n%s", raw[:300])
+			}
+		})
+	}
+	// A new article is dated today, as before.
+	fresh := request(t, pipelinedomain.KindArticle, map[string]string{storydomain.ArtifactArticle: article("baska-yazi")}, nil)
+	fresh.WorkspaceID = ws
+	if _, err := svc.Article().Publish(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "blog/tr/baska-yazi.md"))
+	if want := `pubDate: "` + time.Now().Format("2006-01-02") + `"`; !strings.Contains(string(raw), want) {
+		t.Fatalf("a new article lacks %q:\n%s", want, raw[:300])
+	}
+}

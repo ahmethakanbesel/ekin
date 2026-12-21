@@ -82,6 +82,9 @@ type DraftTask struct {
 	Revision    int                   `json:"revision"` // before this draft
 	Resume      string                `json:"resume,omitempty"`
 	Feedback    *storydomain.Feedback `json:"feedback,omitempty"`
+	// Live is set when the article is already published: the draft
+	// revises the live page.
+	Live bool `json:"live,omitempty"`
 	// SelfReview is the most self-review rounds (story brief); 0 for none.
 	SelfReview int `json:"selfReview,omitempty"`
 	// Agent is the drafting model and effort, resolved at planning down
@@ -161,7 +164,7 @@ func (s *Service) BeginDraft(ctx context.Context, p DeliverablePayload) (DraftTa
 	}
 	task := DraftTask{
 		Payload: p, Spec: t.spec, Video: d.IsVideo(), Translation: d.Role() == storydomain.RoleTranslation,
-		Revision: d.Revision(), Feedback: feedback, SelfReview: st.Brief().SelfReview,
+		Revision: d.Revision(), Feedback: feedback, Live: d.Revising(), SelfReview: st.Brief().SelfReview,
 		Agent: st.Brief().Production.Agent, Stage: stage, TargetWords: t.targetWords, Change: d.IsChange(),
 	}
 	if task.Change {
@@ -1156,7 +1159,7 @@ func draftPrompt(task DraftTask) (string, error) {
 		})
 	case fb != nil && task.Resume != "":
 		return execute("revise.md", map[string]any{
-			"Revision": task.Revision, "Count": len(fb.Notes), "Notes": feedbackList(fb), "Tool": toolCmd, "Cover": task.Spec.Cover,
+			"Revision": task.Revision, "Count": len(fb.Notes), "Notes": feedbackList(fb), "Tool": toolCmd, "Cover": task.Spec.Cover, "Live": task.Live,
 		})
 	case fb != nil:
 		return "Read INSTRUCTIONS.md, then BRIEF.md, and do the task they describe.\n\n" +

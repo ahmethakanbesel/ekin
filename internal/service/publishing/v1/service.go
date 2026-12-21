@@ -340,8 +340,17 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 		return storydomain.Publication{}, err
 	}
 	locale := string(req.Deliverable.Language())
+	pubDate := s.now()
+	revised := false
+	if live := req.Deliverable.Publication(); req.Deliverable.Revising() && live != nil {
+		// A revision replaces the live page: same address, same date.
+		if live.ExternalID != "" && live.ExternalID != a.Slug {
+			return storydomain.Publication{}, fmt.Errorf("the revision's slug %q differs from the live page's %q; a revised article keeps its address", a.Slug, live.ExternalID)
+		}
+		pubDate, revised = live.Since(), true
+	}
 	fm := frontmatter{
-		Title: a.Title, SEOTitle: a.SEOTitle, Description: a.Description, PubDate: s.now().Format("2006-01-02"),
+		Title: a.Title, SEOTitle: a.SEOTitle, Description: a.Description, PubDate: pubDate.Format("2006-01-02"),
 		Locale: locale, Draft: b.Draft, Author: b.Author, Tags: a.Tags, TranslationKey: req.TranslationKey,
 	}
 	var node yaml.Node
@@ -380,8 +389,8 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 		}
 		if b.PullRequests() {
 			pr, err := s.gh.OpenPullRequest(ctx, token, github.PullRequestInput{
-				Repo: b.Repo, Base: b.Branch, Branch: branchFor(a.Slug, req.Deliverable), Title: "blog: " + a.Title,
-				Body: pullRequestBody(a.Description, url, req.Revision.Number, imageCredit), Files: files,
+				Repo: b.Repo, Base: b.Branch, Branch: branchFor(a.Slug, req.Deliverable), Title: commitTitle(a.Title, revised),
+				Body: pullRequestBody(a.Description, url, req.Revision.Number, imageCredit, revised), Files: files,
 			})
 			if err != nil {
 				return storydomain.Publication{}, err
@@ -390,7 +399,7 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 				Repo: b.Repo, Number: pr.Number, URL: pr.URL, Branch: pr.Branch,
 			}}, nil
 		}
-		if _, err := s.gh.Commit(ctx, token, b.Repo, b.Branch, "blog: "+a.Title, files); err != nil {
+		if _, err := s.gh.Commit(ctx, token, b.Repo, b.Branch, commitTitle(a.Title, revised), files); err != nil {
 			return storydomain.Publication{}, err
 		}
 	case publishingdomain.BlogDir:
@@ -450,11 +459,23 @@ func branchFor(slug string, d *storydomain.Deliverable) string {
 	return "ekin/" + slug + "-" + hex[len(hex)-8:]
 }
 
+// commitTitle titles an article's commit or pull request.
+func commitTitle(title string, revised bool) string {
+	if revised {
+		return "blog: update " + title
+	}
+	return "blog: " + title
+}
+
 // pullRequestBody describes an article's pull request; imageCredit is
 // the featured image's credit when the blog has no field to carry it.
-func pullRequestBody(description, url string, revision int, imageCredit string) string {
-	body := fmt.Sprintf("%s\n\nApproved in Ekin (revision %d). Merging this pull request publishes the article at %s.\n",
-		strings.TrimSpace(description), revision, url)
+func pullRequestBody(description, url string, revision int, imageCredit string, revised bool) string {
+	verb := "publishes"
+	if revised {
+		verb = "updates"
+	}
+	body := fmt.Sprintf("%s\n\nApproved in Ekin (revision %d). Merging this pull request %s the article at %s.\n",
+		strings.TrimSpace(description), revision, verb, url)
 	if imageCredit != "" {
 		body += "\nFeatured image: " + imageCredit + "\n"
 	}

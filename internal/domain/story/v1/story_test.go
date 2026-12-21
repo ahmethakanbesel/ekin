@@ -749,3 +749,154 @@ func TestLivePages(t *testing.T) {
 		})
 	}
 }
+
+// publishedArticle is an article that went live directly, at `now`.
+func publishedArticle(t *testing.T) (*story.Story, *story.Deliverable) {
+	t.Helper()
+	s, article := readyArticle(t)
+	if err := s.StartPublishing(article.ID(), id.New(), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Published(article.ID(), story.Publication{URL: "https://example.com/blog/x/", ExternalID: "x"}, now); err != nil {
+		t.Fatal(err)
+	}
+	return s, article
+}
+
+func feedback(t *testing.T) story.Feedback {
+	t.Helper()
+	fb, err := story.NewFeedback([]story.Note{{Text: "Shorten the intro", Scope: story.ScopeAll}}, id.New(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fb
+}
+
+func TestReviseOnlyAPublishedArticle(t *testing.T) {
+	tests := map[string]func(t *testing.T) (*story.Story, *story.Deliverable){
+		"in review": func(t *testing.T) (*story.Story, *story.Deliverable) {
+			s := newStory(t, outputs(t, false, true, ""))
+			a := s.Lead()
+			inReview(s, a)
+			return s, a
+		},
+		"ready":                     readyArticle,
+		"awaiting its pull request": mergingArticle,
+		"a video": func(t *testing.T) (*story.Story, *story.Deliverable) {
+			s := newStory(t, outputs(t, true, false, pipelinedomain.KindVideo, pipelinedomain.English))
+			v := s.Lead()
+			finalizing(s, v)
+			_ = s.Rendered(v.ID(), 0, now)
+			_ = s.StartPublishing(v.ID(), id.New(), now)
+			_ = s.Published(v.ID(), story.Publication{URL: "https://youtu.be/x", ExternalID: "x"}, now)
+			return s, v
+		},
+	}
+	for name, setup := range tests {
+		t.Run(name, func(t *testing.T) {
+			s, d := setup(t)
+			before := d.Status()
+			if err := s.Revise(d.ID(), feedback(t), now); !apperror.Is(err, apperror.InvalidTransition) || d.Status() != before {
+				t.Fatalf("revise = %v, status %s (was %s)", err, d.Status(), before)
+			}
+		})
+	}
+}
+
+func TestReviseKeepsThePageLiveUntilTheRevisionIsPublished(t *testing.T) {
+	s, article := publishedArticle(t)
+	first := article.Publication().At
+	later := now.Add(48 * time.Hour)
+	if err := s.Revise(article.ID(), feedback(t), later); err != nil {
+		t.Fatal(err)
+	}
+	if article.Status() != story.StatusQueued || !article.Revising() || article.PendingFeedback() == nil {
+		t.Fatalf("revised = %s, revising %v, feedback %v", article.Status(), article.Revising(), article.PendingFeedback())
+	}
+	if pages := s.LivePages(); len(pages) != 1 || pages[0].URL != "https://example.com/blog/x/" {
+		t.Fatalf("live pages while revising = %+v", pages)
+	}
+	if fb, err := s.StartDrafting(article.ID(), later); err != nil || fb == nil {
+		t.Fatalf("drafting = %v %v", fb, err)
+	}
+	rev, err := s.Drafted(article.ID(), nil, "sess", "", story.Measures{}, later)
+	if err != nil || rev.Number != 2 || article.Status() != story.StatusReview || !article.Revising() {
+		t.Fatalf("drafted = %d %v, %s", rev.Number, err, article.Status())
+	}
+	if _, err := s.Approve(article.ID(), id.New(), id.New, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartPublishing(article.ID(), id.New(), later); err != nil {
+		t.Fatal(err)
+	}
+	if pub := article.Publication(); pub == nil || !pub.At.Equal(first) || !article.Revising() {
+		t.Fatalf("publication while going out = %+v", pub)
+	}
+	if err := s.Published(article.ID(), story.Publication{URL: "https://example.com/blog/x/", ExternalID: "x"}, later); err != nil {
+		t.Fatal(err)
+	}
+	pub := article.Publication()
+	if article.Status() != story.StatusPublished || article.Revising() || !pub.At.Equal(later) || !pub.Since().Equal(first) {
+		t.Fatalf("revised and published = %s, revising %v, %+v", article.Status(), article.Revising(), pub)
+	}
+}
+
+func TestRejectingARevisionLeavesTheArticlePublished(t *testing.T) {
+	for _, step := range []string{"queued", "review", "failed"} {
+		t.Run(step, func(t *testing.T) {
+			s, article := publishedArticle(t)
+			_ = s.Revise(article.ID(), feedback(t), now)
+			switch step {
+			case "review":
+				_, _ = s.StartDrafting(article.ID(), now)
+				_, _ = s.Drafted(article.ID(), nil, "", "", story.Measures{}, now)
+			case "failed":
+				_, _ = s.StartDrafting(article.ID(), now)
+				_ = s.Fail(article.ID(), "agent stopped", now)
+			}
+			if err := s.Reject(article.ID(), now); err != nil {
+				t.Fatal(err)
+			}
+			if article.Status() != story.StatusPublished || article.Revising() || article.PendingFeedback() != nil || article.Failure() != "" {
+				t.Fatalf("after rejecting = %s, revising %v, pending %v", article.Status(), article.Revising(), article.PendingFeedback())
+			}
+			if err := s.Revise(article.ID(), feedback(t), now); err != nil {
+				t.Fatalf("revise again: %v", err)
+			}
+		})
+	}
+}
+
+func TestARevisionsClosedPullRequestRestoresTheLivePage(t *testing.T) {
+	s, article := publishedArticle(t)
+	first := article.Publication().At
+	later := now.Add(24 * time.Hour)
+	_ = s.Revise(article.ID(), feedback(t), later)
+	_, _ = s.StartDrafting(article.ID(), later)
+	_, _ = s.Drafted(article.ID(), nil, "", "", story.Measures{}, later)
+	_, _ = s.Approve(article.ID(), id.New(), id.New, later)
+	_ = s.StartPublishing(article.ID(), id.New(), later)
+	pr := pullRequest
+	if err := s.Published(article.ID(), story.Publication{URL: "https://example.com/blog/x/", ExternalID: "x", PullRequest: &pr}, later); err != nil {
+		t.Fatal(err)
+	}
+	if article.Status() != story.StatusMerging || !article.Publication().Since().Equal(first) {
+		t.Fatalf("pull request = %s, %+v", article.Status(), article.Publication())
+	}
+	if err := s.Fail(article.ID(), "closed", later); err != nil {
+		t.Fatal(err)
+	}
+	// Dropping the revision brings the earlier page back as it was.
+	dropped, _ := story.Rehydrate(s.Snapshot())
+	if err := dropped.Reject(article.ID(), later); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := dropped.Deliverable(article.ID()); d.Status() != story.StatusPublished || d.Publication().PullRequest != nil || !d.Publication().At.Equal(first) {
+		t.Fatalf("rejected = %s %+v", d.Status(), d.Publication())
+	}
+	// Retrying publishes the revision again, still as a revision of the live page.
+	next, err := s.Retry(article.ID(), later)
+	if err != nil || next != story.StatusReady || article.Publication() == nil || !article.Revising() {
+		t.Fatalf("retry = %s %v, %+v, revising %v", next, err, article.Publication(), article.Revising())
+	}
+}

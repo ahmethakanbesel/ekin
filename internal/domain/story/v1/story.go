@@ -370,7 +370,7 @@ func (s *Story) LivePages() []LivePage {
 	}
 	for _, d := range s.deliverables {
 		pub := d.Publication()
-		if d.Status() != StatusPublished || pub == nil {
+		if (d.Status() != StatusPublished && !d.Revising()) || pub == nil {
 			continue
 		}
 		switch {
