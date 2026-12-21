@@ -582,6 +582,46 @@ function Tags({
 
 // ---- Article ----
 
+const COVER_IMAGE = /^cover\.(jpe?g|png|webp|avif|gif)$/i
+
+/**
+ * The article's featured image with the alt text and credit it will be
+ * published with; nothing when the revision has none.
+ */
+function FeaturedImage({
+  artifacts: a,
+  revision,
+}: {
+  artifacts: ArtifactRef
+  revision: Revision
+}) {
+  const name = revision.artifacts.find((n) => COVER_IMAGE.test(n))
+  const meta = useArtifactText(a, "cover.json", !!name && revision.artifacts.includes("cover.json"))
+  const { alt, credit } = useMemo(() => {
+    try {
+      const parsed = JSON.parse(meta.data ?? "{}") as { alt?: string; credit?: string }
+      return { alt: parsed.alt ?? "", credit: parsed.credit ?? "" }
+    } catch {
+      return { alt: "", credit: "" }
+    }
+  }, [meta.data])
+  if (!name) return null
+  return (
+    <figure className="grid gap-2">
+      <img
+        src={url(a, name)}
+        alt={alt}
+        className="aspect-video w-full rounded-xl border object-cover"
+      />
+      <figcaption className="text-xs text-muted-foreground">
+        {m.preview.featuredImage}
+        {credit ? ` · ${credit}` : ""}
+        {alt ? ` · ${alt}` : ""}
+      </figcaption>
+    </figure>
+  )
+}
+
 /** The revision's article.md: frontmatter as a header, the body rendered. */
 export function ArticlePreview({
   artifacts: a,
@@ -619,6 +659,7 @@ export function ArticlePreview({
 
   return (
     <article className="grid gap-6">
+      <FeaturedImage artifacts={a} revision={revision} />
       <header className="grid gap-3 border-b pb-6">
         {title ? (
           <h2
