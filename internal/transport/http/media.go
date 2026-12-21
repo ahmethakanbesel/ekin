@@ -23,6 +23,11 @@ import (
 var artifactTypes = map[string]string{
 	".mp4":   "video/mp4",
 	".jpg":   "image/jpeg",
+	".jpeg":  "image/jpeg",
+	".png":   "image/png",
+	".webp":  "image/webp",
+	".avif":  "image/avif",
+	".gif":   "image/gif",
 	".wav":   "audio/wav",
 	".md":    "text/markdown; charset=utf-8",
 	".txt":   "text/plain; charset=utf-8",
