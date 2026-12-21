@@ -15,6 +15,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +25,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/crawl"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/extract"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/github"
@@ -125,7 +128,7 @@ func newServer(t *testing.T) *server {
 	// The real crawler, allowed onto loopback test sites, without pauses.
 	site := sitesvc.NewService(siterepo.NewSQLite(tx), tx, jobs, crawl.New(true), sitesvc.Config{}, slog.New(slog.DiscardHandler))
 	publishing := publishingsvc.NewService(publishingrepo.NewSQLite(tx), box, func(context.Context) *youtube.Client { return &youtube.Client{} },
-		&github.Client{}, slog.New(slog.DiscardHandler))
+		&github.Client{}, slog.New(slog.DiscardHandler)).WithAgent(blogAgent{})
 	production := productionsvc.NewService(productionsvc.Config{Shorts: storydomain.DefaultShortsLimits()}, productionsvc.Deps{
 		Stories: stories, Pipelines: pipelines, Knowledge: knowledge, Jobs: jobs, Tx: tx, Blobs: blobs, Library: library,
 		Sites: site, Repos: publishing.Repositories(),
@@ -989,4 +992,41 @@ func TestBlogFeaturedImageMapping(t *testing.T) {
 	if off.Blog == nil || off.Blog.Image != nil {
 		t.Fatalf("mapping stayed: %+v", off.Blog)
 	}
+}
+
+// blogAgent answers a request to read a blog's repository with a
+// heroImage mapping.
+type blogAgent struct{}
+
+func (blogAgent) Run(context.Context, claude.Request) (claude.Result, error) {
+	return claude.Result{Structured: json.RawMessage(`{"supported":true,"reason":"Posts use heroImage.","field":"heroImage",` +
+		`"file":"public/blog/{slug}/cover.{ext}","value":"/blog/{slug}/cover.{ext}"}`)}, nil
+}
+
+func TestDetectBlogImage(t *testing.T) {
+	srv := newServer(t)
+	c := srv.signedIn(t, "first@example.com")
+	ws := c.workspace("first")
+	base := "/api/v1/workspaces/" + ws.Id.String() + "/integrations/blog"
+	c.call("POST", base+"/image/detect", nil, 404, nil) // no blog yet
+
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "content/blog/en"), 0o750)
+	_ = os.WriteFile(filepath.Join(dir, "content/blog/en/a.md"), []byte("---\ntitle: A\nheroImage: /blog/a/cover.jpg\n---\n"), 0o600)
+	c.call("PUT", base, map[string]any{"kind": "dir", "dir": dir, "contentDir": "content/blog"}, 200, nil)
+
+	var got gen.ImageDetection
+	c.call("POST", base+"/image/detect", nil, 200, &got)
+	if !got.Supported || got.Image == nil || got.Image.Field != "heroImage" || len(got.Posts) != 1 || got.Warnings == nil {
+		t.Fatalf("detection = %+v", got)
+	}
+	// Detecting proposes; it does not save.
+	var after gen.Integrations
+	c.call("GET", "/api/v1/workspaces/"+ws.Id.String()+"/integrations", nil, 200, &after)
+	if after.Blog == nil || after.Blog.Image != nil {
+		t.Fatalf("blog after detecting = %+v", after.Blog)
+	}
+	// Only a manager may read the repository on the workspace's behalf.
+	other := srv.signedIn(t, "second@example.com")
+	other.call("POST", base+"/image/detect", nil, 404, nil)
 }

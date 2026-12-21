@@ -123,6 +123,7 @@ var workspaceActions = map[string]identitydomain.Action{
 	"UpdateYouTube":     identitydomain.ActionManage,
 	"DisconnectYouTube": identitydomain.ActionManage,
 	"SaveBlog":          identitydomain.ActionManage,
+	"DetectBlogImage":   identitydomain.ActionManage,
 	"DeleteBlog":        identitydomain.ActionManage,
 
 	"ListNotifications":      identitydomain.ActionView,

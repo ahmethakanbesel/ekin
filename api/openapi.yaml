@@ -994,6 +994,26 @@ paths:
           description: Removed.
         default: { $ref: "#/components/responses/Error" }
 
+  /workspaces/{workspaceId}/integrations/blog/image/detect:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    post:
+      operationId: detectBlogImage
+      tags: [integrations]
+      summary: Detect how the blog takes featured images
+      description: >-
+        Reads the blog's repository (its posts, content schema and image
+        folders) and has the authoring agent propose a featured-image mapping.
+        Nothing is saved: the proposal is for a person to confirm and save
+        with the blog settings.
+      responses:
+        "200":
+          description: The proposal, or why there is none.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImageDetection" }
+        default: { $ref: "#/components/responses/Error" }
+
   /workspaces/{workspaceId}/integrations/searchconsole:
     parameters:
       - $ref: "#/components/parameters/WorkspaceId"
@@ -4377,6 +4397,22 @@ components:
         creditField: { type: string, description: The frontmatter key for the photo credit. }
         file: { type: string, description: "Where the image is committed, e.g. marketing/public/blog/{slug}/cover.{ext}" }
         value: { type: string, description: "What the field holds, e.g. /blog/{slug}/cover.{ext}" }
+
+    ImageDetection:
+      type: object
+      required: [supported, reason, posts, warnings]
+      properties:
+        supported: { type: boolean, description: False when the blog shows no featured image or the proposal was not usable. }
+        reason: { type: string, description: What the agent found, or what is missing. }
+        image: { $ref: "#/components/schemas/FeaturedImage" }
+        posts:
+          type: array
+          items: { type: string }
+          description: The posts the agent read as examples.
+        warnings:
+          type: array
+          items: { type: string }
+          description: Things in the proposal that nothing the agent read backs.
 
     PublishMode:
       type: string

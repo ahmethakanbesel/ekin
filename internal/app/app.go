@@ -160,6 +160,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		},
 		&github.Client{}, log.With(slog.String("component", "publishing")))
 	agent := dynamicAgent{settings: settings, base: claude.Runner{Bin: cfg.Production.ClaudeBin, Effort: cfg.Production.ClaudeEffort}}
+	publishing.WithAgent(agent)
 	wallet := usagesvc.NewConnections(settingsrepo.NewSQLite(tx), usagerepo.NewSQLite(tx), tx, box)
 	seo := seosvc.NewService(seorepo.NewSQLite(tx), settingsrepo.NewSQLite(tx), jobs, agent, cfg.Production.WorkDir).
 		WithResearch(openSEO(settings)).WithMetrics(paidMetrics(wallet)).

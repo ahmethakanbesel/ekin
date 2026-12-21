@@ -124,6 +124,24 @@ func (h *Handler) SaveBlog(ctx context.Context, req gen.SaveBlogRequestObject) (
 	return gen.SaveBlog200JSONResponse(out), nil
 }
 
+func (h *Handler) DetectBlogImage(ctx context.Context, req gen.DetectBlogImageRequestObject) (gen.DetectBlogImageResponseObject, error) {
+	d, err := h.svc.DetectFeaturedImage(ctx, req.WorkspaceId)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ImageDetection{Supported: d.Supported, Reason: d.Reason, Posts: d.Posts, Warnings: d.Warnings}
+	if out.Posts == nil {
+		out.Posts = []string{}
+	}
+	if out.Warnings == nil {
+		out.Warnings = []string{}
+	}
+	if img := d.Image; img != nil {
+		out.Image = &gen.FeaturedImage{Field: img.Field, AltField: opt(img.AltField), CreditField: opt(img.CreditField), File: img.File, Value: img.Value}
+	}
+	return gen.DetectBlogImage200JSONResponse(out), nil
+}
+
 func (h *Handler) DeleteBlog(ctx context.Context, req gen.DeleteBlogRequestObject) (gen.DeleteBlogResponseObject, error) {
 	if err := h.svc.DeleteBlog(ctx, req.WorkspaceId); err != nil {
 		return nil, err

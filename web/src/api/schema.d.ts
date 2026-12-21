@@ -577,6 +577,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/integrations/blog/image/detect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detect how the blog takes featured images
+         * @description Reads the blog's repository (its posts, content schema and image folders) and has the authoring agent propose a featured-image mapping. Nothing is saved: the proposal is for a person to confirm and save with the blog settings.
+         */
+        post: operations["detectBlogImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/integrations/searchconsole": {
         parameters: {
             query?: never;
@@ -2941,6 +2963,17 @@ export interface components {
             /** @description What the field holds, e.g. /blog/{slug}/cover.{ext} */
             value: string;
         };
+        ImageDetection: {
+            /** @description False when the blog shows no featured image or the proposal was not usable. */
+            supported: boolean;
+            /** @description What the agent found */
+            reason: string;
+            image?: components["schemas"]["FeaturedImage"];
+            /** @description The posts the agent read as examples. */
+            posts: string[];
+            /** @description Things in the proposal that nothing the agent read backs. */
+            warnings: string[];
+        };
         /**
          * @description How approved articles reach a GitHub repository: a commit on the branch, or a branch of their own and a pull request against it that a person merges. Local checkouts are always written directly.
          * @enum {string}
@@ -4747,6 +4780,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    detectBlogImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal, or why there is none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageDetection"];
+                };
             };
             default: components["responses"]["Error"];
         };
