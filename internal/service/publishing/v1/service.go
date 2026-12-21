@@ -41,6 +41,8 @@ type Service struct {
 	gh   *github.Client
 	log  *slog.Logger
 	now  func() time.Time
+	// agent reads a blog's repository to detect its layout; nil without one.
+	agent Agent
 }
 
 // NewService returns a Service. yt returns the OAuth client with the
