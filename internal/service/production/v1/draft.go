@@ -228,6 +228,17 @@ func (s *Service) RunDraft(ctx context.Context, task DraftTask, dir string) (Dra
 		req.Resume = task.Resume
 	}
 	res, err := s.agent.Run(ctx, req)
+	if err != nil && req.Resume != "" && sessionLost(err) {
+		// The agent no longer has the session (its host was replaced, or
+		// the transcript was cleaned up): start a new one over the
+		// previous version's files, with the notes in the prompt.
+		s.log.WarnContext(ctx, "draft session is gone; starting a new one", slog.String("deliverable", task.Payload.DeliverableID.String()))
+		task.Resume, req.Resume = "", ""
+		if req.Prompt, err = draftPrompt(task); err != nil {
+			return DraftResult{}, err
+		}
+		res, err = s.agent.Run(ctx, req)
+	}
 	if err != nil {
 		return DraftResult{}, err
 	}
@@ -241,6 +252,12 @@ func (s *Service) RunDraft(ctx context.Context, task DraftTask, dir string) (Dra
 		return DraftResult{}, err
 	}
 	return DraftResult{Session: a.session, Notes: strings.TrimSpace(notes + review)}, nil
+}
+
+// sessionLost reports whether err says the agent has no such session to
+// resume.
+func sessionLost(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "No conversation found")
 }
 
 // author is the drafting session, which later turns resume.
@@ -1162,9 +1179,13 @@ func draftPrompt(task DraftTask) (string, error) {
 			"Revision": task.Revision, "Count": len(fb.Notes), "Notes": feedbackList(fb), "Tool": toolCmd, "Cover": task.Spec.Cover, "Live": task.Live,
 		})
 	case fb != nil:
-		return "Read INSTRUCTIONS.md, then BRIEF.md, and do the task they describe.\n\n" +
+		prompt := "Read INSTRUCTIONS.md, then BRIEF.md, and do the task they describe.\n\n" +
 			"A reviewer asked for these changes to the previous version (kept in this directory); address every one:\n\n" +
-			feedbackList(fb), nil
+			feedbackList(fb)
+		if task.Live {
+			prompt += "\nThis article is already published. Keep its slug and its address exactly as they are, and change only what the notes ask for."
+		}
+		return prompt, nil
 	}
 	return "Read INSTRUCTIONS.md, then BRIEF.md, and do the task they describe.", nil
 }

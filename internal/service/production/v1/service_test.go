@@ -70,6 +70,9 @@ type fakeAgent struct {
 	// seen holds article.md or narration/narration.txt as each draft
 	// found them, before writing.
 	seen []string
+	// lostSessions makes every resume fail as when Claude Code no longer
+	// has the session.
+	lostSessions bool
 	// stop, when set, is called by the next draft, which then fails as
 	// cut short: the worker stopping mid-draft.
 	stop func()
@@ -113,6 +116,9 @@ func (a *fakeAgent) Run(ctx context.Context, req claude.Request) (claude.Result,
 	if stop != nil && len(req.JSONSchema) == 0 {
 		stop()
 		return claude.Result{}, ctx.Err()
+	}
+	if a.lostSessions && req.Resume != "" {
+		return claude.Result{}, errors.New("claude: no result (exit status 1): No conversation found with session ID: " + req.Resume)
 	}
 	if strings.Contains(string(req.JSONSchema), `"moments"`) {
 		a.mu.Lock()
@@ -2456,5 +2462,34 @@ func TestRevisedArticleBringsItsTranslationsAlong(t *testing.T) {
 	approve(tr.ID())
 	if got, _ := f.story(t).Deliverable(tr.ID()); got.Status() != storydomain.StatusPublished || got.Revision() != 2 {
 		t.Fatalf("translation after approving its revision = %s r%d", got.Status(), got.Revision())
+	}
+}
+
+// A host that lost the agent's sessions (a redeploy replaced its
+// container) still revises: the draft starts a new session over the
+// previous version's files, with the reviewer's notes in the prompt.
+func TestRevisionWithoutTheAgentsSessionStartsANewOne(t *testing.T) {
+	ctx := context.Background()
+	f, st := articleFixture(t)
+	d := st.Lead()
+	if _, err := f.svc.Approve(ctx, f.ws, st.ID(), d.ID(), id.New()); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	f.agent.lostSessions = true
+	fb, _ := storydomain.NewFeedback([]storydomain.Note{{Text: "Girişi kısalt", Scope: storydomain.ScopeAll}}, id.New(), time.Now())
+	if _, err := f.svc.RequestChanges(ctx, f.ws, st.ID(), d.ID(), fb); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	got := f.story(t).Lead()
+	if got.Status() != storydomain.StatusReview || got.Revision() != 2 || got.Failure() != "" {
+		t.Fatalf("after the session was lost: %s r%d %q", got.Status(), got.Revision(), got.Failure())
+	}
+	f.agent.mu.Lock()
+	last := f.agent.prompts[len(f.agent.prompts)-1]
+	f.agent.mu.Unlock()
+	if last.Resume != "" || !strings.Contains(last.Prompt, "Girişi kısalt") || !strings.Contains(last.Prompt, "already published") {
+		t.Fatalf("the fresh draft was not given the notes: resume %q, prompt:\n%s", last.Resume, last.Prompt)
 	}
 }
