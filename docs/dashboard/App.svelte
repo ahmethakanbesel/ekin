@@ -3,6 +3,8 @@
   import {
     LayoutDashboard,
     Layers,
+    Images,
+    Sparkles,
     Workflow,
     CalendarDays,
     ChevronDown,
@@ -20,10 +22,20 @@
   import Sidebar from "./Sidebar.svelte";
   import Performance from "./Performance.svelte";
 
+  import Library from "./Library.svelte";
+  import Visibility from "./Visibility.svelte";
+  let favorites = $state([0, 3]);
   const pages = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "stories", label: "Stories", icon: Layers, group: "Studio" },
     { id: "pipelines", label: "Pipelines", icon: Workflow },
+    { id: "library", label: "Media library", icon: Images },
+    {
+      id: "visibility",
+      label: "AI visibility",
+      icon: Sparkles,
+      group: "Growth",
+    },
   ];
   function route() {
     return pages.find((p) => p.id === location.hash.slice(1)) ?? pages[0];
@@ -184,7 +196,17 @@
             </button>
           </div>
         {/if}
-        {#if current.id === "pipelines"}
+        {#if current.id === "library"}
+          <Library bind:favorites />
+        {:else if current.id === "visibility"}
+          <Visibility
+            draft={(prompt) => {
+              idea = prompt;
+              video = false;
+              modal = "New story";
+            }}
+          />
+        {:else if current.id === "pipelines"}
           {#each pipelines as pipe, i}
             <section class="panel p-6 mb-4">
               <h2>{pipe}</h2>
@@ -198,7 +220,7 @@
             </section>
           {/each}
         {:else}
-          <div class="grid sm:grid-cols-2 min-[1150px]:grid-cols-3 gap-5">
+          <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
             {#each current.id === "overview" ? waiting : stories as story (story.id)}
               <button
                 class="story panel text-left overflow-hidden"

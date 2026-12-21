@@ -110,7 +110,7 @@ canvas {
 .story:hover canvas {
   scale: 1.045;
 }
-.panel input:not([type="range"]) {
+.panel input:is([type="search"], :not([type])) {
   border: 1px solid #d9dbe1;
   border-radius: 10px;
   width: 100%;
