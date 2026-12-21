@@ -353,7 +353,7 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 	path := filepath.ToSlash(filepath.Join(b.ContentDir, locale, a.Slug+".md"))
 	var files []github.File
 	var imageCredit string
-	if img, ok, err := p.featuredImage(ctx, b, req, a.Slug, locale, &node); err != nil {
+	if img, ok, err := p.featuredImage(ctx, b, req, path, a.Slug, locale, &node); err != nil {
 		return storydomain.Publication{}, err
 	} else if ok {
 		files = append(files, img.file)
@@ -464,7 +464,7 @@ func pullRequestBody(description, url string, revision int, imageCredit string) 
 // nothing, and reports false, when the blog has no featured images or the
 // revision has none. The credit comes back only when the blog has no
 // field for it.
-func (p articlePublisher) featuredImage(ctx context.Context, b publishingdomain.BlogTarget, req productionsvc.PublishRequest, slug, locale string, fm *yaml.Node) (placedImage, bool, error) {
+func (p articlePublisher) featuredImage(ctx context.Context, b publishingdomain.BlogTarget, req productionsvc.PublishRequest, post, slug, locale string, fm *yaml.Node) (placedImage, bool, error) {
 	if b.Image == nil {
 		return placedImage{}, false, nil
 	}
@@ -472,7 +472,7 @@ func (p articlePublisher) featuredImage(ctx context.Context, b publishingdomain.
 	if !ok {
 		return placedImage{}, false, nil
 	}
-	file, value, ok := b.Image.Place(slug, locale, filepath.Ext(name))
+	file, value, ok := b.Image.Place(post, slug, locale, filepath.Ext(name))
 	if !ok {
 		return placedImage{}, false, nil
 	}

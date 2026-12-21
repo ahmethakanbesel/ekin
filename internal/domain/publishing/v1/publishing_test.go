@@ -109,24 +109,30 @@ func TestFeaturedImageValidate(t *testing.T) {
 }
 
 func TestFeaturedImagePlace(t *testing.T) {
+	post := "marketing/src/content/blog/tr/how-sleep-works.md"
 	tests := []struct {
 		name            string
 		img             publishing.FeaturedImage
+		post            string
 		ext             string
 		wantFile, value string
 		ok              bool
 	}{
-		{"public folder", publishing.FeaturedImage{Field: "image", File: "marketing/public/blog/{slug}/cover.{ext}", Value: "/blog/{slug}/cover.{ext}"},
+		{"public folder", publishing.FeaturedImage{Field: "image", File: "marketing/public/blog/{slug}/cover.{ext}", Value: "/blog/{slug}/cover.{ext}"}, post,
 			"JPG", "marketing/public/blog/how-sleep-works/cover.jpg", "/blog/how-sleep-works/cover.jpg", true},
-		{"beside the post", publishing.FeaturedImage{Field: "image", File: "content/{locale}/{slug}/cover.{ext}", Value: "./{file}"},
-			".webp", "content/tr/how-sleep-works/cover.webp", "./cover.webp", true},
-		{"value from the path", publishing.FeaturedImage{Field: "image", File: "static/img/{slug}.{ext}", Value: "/{path}"},
+		{"beside the post", publishing.FeaturedImage{Field: "image", File: "marketing/src/content/blog/tr/{slug}-cover.{ext}", Value: "./{file}"}, post,
+			".webp", "marketing/src/content/blog/tr/how-sleep-works-cover.webp", "./how-sleep-works-cover.webp", true},
+		{"value from the path", publishing.FeaturedImage{Field: "image", File: "static/img/{slug}.{ext}", Value: "/{path}"}, "content/post.md",
 			"png", "static/img/how-sleep-works.png", "/static/img/how-sleep-works.png", true},
-		{"not an image", publishing.FeaturedImage{Field: "image", File: "p/{slug}.{ext}", Value: "{file}"}, "exe", "", "", false},
+		{"relative to the post", publishing.FeaturedImage{Field: "heroImage", File: "marketing/src/assets/blog/{slug}.{ext}", Value: "{rel}"}, post,
+			"jpg", "marketing/src/assets/blog/how-sleep-works.jpg", "../../../assets/blog/how-sleep-works.jpg", true},
+		{"relative from the repository root", publishing.FeaturedImage{Field: "image", File: "images/{slug}.{ext}", Value: "{rel}"}, "post.md",
+			"jpg", "images/how-sleep-works.jpg", "./images/how-sleep-works.jpg", true},
+		{"not an image", publishing.FeaturedImage{Field: "image", File: "p/{slug}.{ext}", Value: "{file}"}, post, "exe", "", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			file, value, ok := tt.img.Place("how-sleep-works", "tr", tt.ext)
+			file, value, ok := tt.img.Place(tt.post, "how-sleep-works", "tr", tt.ext)
 			if ok != tt.ok || file != tt.wantFile || value != tt.value {
 				t.Fatalf("Place = %q, %q, %v; want %q, %q, %v", file, value, ok, tt.wantFile, tt.value, tt.ok)
 			}

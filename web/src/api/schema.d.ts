@@ -2928,7 +2928,7 @@ export interface components {
             /** @description GitHub token with contents write access (and pull requests write access in pull_request mode). Omit to keep the stored one. */
             token?: string;
         };
-        /** @description How a blog takes an article's featured image. file and value are templates over {slug}, {locale} and {ext}; value also knows {path} (the file's path in the repository) and {file} (its name). */
+        /** @description How a blog takes an article's featured image. file and value are templates over {slug}, {locale} and {ext}; value also knows {path} (the file's path in the repository), {file} (its name) and {rel} (its path relative to the post's folder). */
         FeaturedImage: {
             /** @description The frontmatter key holding the image; dotted for a nested one (cover.src). */
             field: string;

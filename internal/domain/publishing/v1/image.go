@@ -16,7 +16,9 @@ import (
 //
 // File and Value are templates over {slug}, {locale} and {ext} (the
 // image's extension, without the dot). Value also knows {path}, the
-// file's path in the repository, and {file}, its name.
+// file's path in the repository, {file}, its name, and {rel}, its path
+// relative to the post's folder (for blogs that import images by a
+// relative path).
 type FeaturedImage struct {
 	// Field is the frontmatter key holding the image. A dotted key
 	// ("cover.src") nests, for blogs whose image is an object.
@@ -79,7 +81,7 @@ func (f *FeaturedImage) validate() error {
 	if err := checkPlaceholders(f.File, "slug", "locale", "ext"); err != nil {
 		return fail("the file template " + err.Error())
 	}
-	if err := checkPlaceholders(f.Value, "slug", "locale", "ext", "path", "file"); err != nil {
+	if err := checkPlaceholders(f.Value, "slug", "locale", "ext", "path", "file", "rel"); err != nil {
 		return fail("the value template " + err.Error())
 	}
 	if path.IsAbs(f.File) || strings.Contains(f.File, "..") {
@@ -107,15 +109,34 @@ type placeholderError struct{ p string }
 func (e *placeholderError) Error() string { return "has an unknown placeholder " + e.p }
 
 // Place says where an article's image goes and what its field holds, for
-// an image with extension ext. ok is false when ext is not an image
-// format.
-func (f FeaturedImage) Place(slug, locale, ext string) (file, value string, ok bool) {
+// the post at repository path post and an image with extension ext. ok is
+// false when ext is not an image format.
+func (f FeaturedImage) Place(post, slug, locale, ext string) (file, value string, ok bool) {
 	ext, ok = ImageExtension(ext)
 	if !ok {
 		return "", "", false
 	}
 	r := strings.NewReplacer("{slug}", slug, "{locale}", locale, "{ext}", ext)
 	file = path.Clean(r.Replace(f.File))
-	value = strings.NewReplacer("{path}", file, "{file}", path.Base(file)).Replace(r.Replace(f.Value))
+	value = strings.NewReplacer("{path}", file, "{file}", path.Base(file), "{rel}", relative(path.Dir(post), file)).
+		Replace(r.Replace(f.Value))
 	return file, value, true
+}
+
+// relative is the path to file from directory dir, both in the
+// repository, with "./" when file is below dir.
+func relative(dir, file string) string {
+	d, f := strings.Split(path.Clean(dir), "/"), strings.Split(path.Clean(file), "/")
+	if dir == "." || dir == "" {
+		d = nil
+	}
+	i := 0
+	for i < len(d) && i < len(f)-1 && d[i] == f[i] {
+		i++
+	}
+	up := strings.Repeat("../", len(d)-i)
+	if up == "" {
+		up = "./"
+	}
+	return up + strings.Join(f[i:], "/")
 }

@@ -4370,7 +4370,7 @@ components:
       description: >-
         How a blog takes an article's featured image. file and value are
         templates over {slug}, {locale} and {ext}; value also knows {path}
-        (the file's path in the repository) and {file} (its name).
+        (the file's path in the repository), {file} (its name) and {rel} (its path relative to the post's folder).
       properties:
         field: { type: string, description: "The frontmatter key holding the image; dotted for a nested one (cover.src)." }
         altField: { type: string, description: The frontmatter key for the alt text. }
