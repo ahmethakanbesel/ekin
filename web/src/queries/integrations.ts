@@ -75,6 +75,18 @@ export function useSaveBlog(workspaceId: string) {
   })
 }
 
+/** Reads the saved blog's repository and proposes how it takes featured images. */
+export function useDetectBlogImage(workspaceId: string) {
+  return useMutation({
+    mutationFn: () =>
+      call(
+        api.POST("/workspaces/{workspaceId}/integrations/blog/image/detect", {
+          params: { path: { workspaceId } },
+        })
+      ),
+  })
+}
+
 export function useDeleteBlog(workspaceId: string) {
   const qc = useQueryClient()
   return useMutation({

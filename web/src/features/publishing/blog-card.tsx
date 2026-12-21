@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { useForm } from "@tanstack/react-form"
-import { NewspaperIcon, Trash2Icon } from "lucide-react"
+import { NewspaperIcon, SparklesIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
-import type { BlogInput, BlogTarget } from "@/api/client"
+import type { BlogInput, BlogTarget, ImageDetection } from "@/api/client"
 import { Banner } from "@/components/page"
 import {
   AlertDialog,
@@ -31,7 +31,7 @@ import { Row, shownError } from "@/features/pipelines/form-parts"
 import { useCan, useWorkspace } from "@/features/workspaces/context"
 import { m } from "@/i18n"
 import { errorMessage } from "@/lib/errors"
-import { useDeleteBlog, useSaveBlog } from "@/queries/integrations"
+import { useDeleteBlog, useDetectBlogImage, useSaveBlog } from "@/queries/integrations"
 
 type Kind = BlogInput["kind"]
 const KINDS: Kind[] = ["github", "dir"]
@@ -55,6 +55,12 @@ type Values = {
   defaultLocale: string
   author: string
   draft: boolean
+  imageOn: boolean
+  imageField: string
+  imageAltField: string
+  imageCreditField: string
+  imageFile: string
+  imageValue: string
 }
 
 function initialValues(blog: BlogTarget | undefined): Values {
@@ -72,6 +78,26 @@ function initialValues(blog: BlogTarget | undefined): Values {
     defaultLocale: blog?.defaultLocale || DEFAULT_LOCALE,
     author: blog?.author ?? "",
     draft: blog?.draft ?? false,
+    imageOn: !!blog?.image,
+    imageField: blog?.image?.field ?? "",
+    imageAltField: blog?.image?.altField ?? "",
+    imageCreditField: blog?.image?.creditField ?? "",
+    imageFile: blog?.image?.file ?? "",
+    imageValue: blog?.image?.value ?? "",
+  }
+}
+
+/** The featured-image mapping the form describes; none when it is off. */
+function toImage(v: Values): BlogInput["image"] {
+  if (!v.imageOn) return undefined
+  const alt = v.imageAltField.trim()
+  const credit = v.imageCreditField.trim()
+  return {
+    field: v.imageField.trim(),
+    ...(alt ? { altField: alt } : {}),
+    ...(credit ? { creditField: credit } : {}),
+    file: v.imageFile.trim(),
+    value: v.imageValue.trim(),
   }
 }
 
@@ -85,6 +111,7 @@ function toInput(v: Values): BlogInput {
     defaultLocale: v.defaultLocale.trim(),
     author: v.author.trim(),
     draft: v.draft,
+    image: toImage(v),
   }
   if (v.kind === "dir") return { ...common, dir: v.dir.trim() }
   const token = v.token.trim()
@@ -106,6 +133,15 @@ const dirError = (s: string) => (s.trim().startsWith("/") ? undefined : v.dir)
 const insideError = (s: string) => (s.split("/").includes("..") ? v.outside : undefined)
 const contentDirError = (s: string) => (s.trim() ? insideError(s) : v.contentDir)
 const templateError = (s: string) => (!s.trim() || s.includes("{slug}") ? undefined : v.template)
+const imageFieldError = (s: string, all: Values) =>
+  all.imageOn && !/^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)*$/.test(s.trim()) ? v.imageField : undefined
+const imageFileError = (s: string, all: Values) => {
+  if (!all.imageOn) return undefined
+  if (!s.includes("{slug}") || !s.includes("{ext}")) return v.imageFile
+  return insideError(s)
+}
+const imageValueError = (s: string, all: Values) =>
+  all.imageOn && !s.trim() ? v.imageValue : undefined
 const siteUrlError = (s: string) =>
   !s.trim() || /^https?:\/\//.test(s.trim()) ? undefined : v.siteUrl
 
@@ -123,6 +159,8 @@ export function BlogCard({ blog }: { blog: BlogTarget | undefined }) {
   const save = useSaveBlog(workspace.id)
   const [removing, setRemoving] = useState(false)
   const hasToken = blog?.hasToken ?? false
+  const detect = useDetectBlogImage(workspace.id)
+  const [detection, setDetection] = useState<ImageDetection | null>(null)
 
   const form = useForm({
     defaultValues: initialValues(blog),
@@ -139,7 +177,7 @@ export function BlogCard({ blog }: { blog: BlogTarget | undefined }) {
   })
 
   const textField = (
-    name: Exclude<keyof Values, "kind" | "draft">,
+    name: Exclude<keyof Values, "kind" | "draft" | "imageOn">,
     opts: {
       label: string
       hint?: string
@@ -396,6 +434,105 @@ export function BlogCard({ blog }: { blog: BlogTarget | undefined }) {
                   </Field>
                 )}
               </form.Field>
+
+              <div className="grid gap-5 border-t pt-6">
+                <div className="grid gap-1">
+                  <h3 className="flex items-center gap-2 text-sm font-medium">
+                    <SparklesIcon className="size-4 text-muted-foreground" />
+                    {m.blog.image.title}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">{m.blog.image.description}</p>
+                </div>
+                <form.Field name="imageOn">
+                  {(field) => (
+                    <Field orientation="horizontal">
+                      <FieldContent>
+                        <FieldLabel htmlFor="blog-image-on">{m.blog.image.enable}</FieldLabel>
+                        <FieldDescription>{m.blog.image.enableHint}</FieldDescription>
+                      </FieldContent>
+                      <Switch
+                        id="blog-image-on"
+                        disabled={!canManage}
+                        checked={field.state.value}
+                        onCheckedChange={(next) => field.handleChange(next)}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+                <form.Subscribe selector={(s) => s.values.imageOn}>
+                  {(on) =>
+                    on ? (
+                      <div className="grid gap-5 md:grid-cols-2">
+                        {textField("imageField", {
+                          label: m.blog.image.field,
+                          placeholder: m.blog.image.fieldPlaceholder,
+                          hint: m.blog.image.fieldHint,
+                          validate: imageFieldError,
+                          mono: true,
+                        })}
+                        <div />
+                        {textField("imageAltField", {
+                          label: m.blog.image.altField,
+                          hint: m.blog.image.altFieldHint,
+                          mono: true,
+                        })}
+                        {textField("imageCreditField", {
+                          label: m.blog.image.creditField,
+                          hint: m.blog.image.creditFieldHint,
+                          mono: true,
+                        })}
+                        {textField("imageFile", {
+                          label: m.blog.image.file,
+                          placeholder: m.blog.image.filePlaceholder,
+                          hint: m.blog.image.fileHint,
+                          validate: imageFileError,
+                          mono: true,
+                        })}
+                        {textField("imageValue", {
+                          label: m.blog.image.value,
+                          placeholder: m.blog.image.valuePlaceholder,
+                          hint: m.blog.image.valueHint,
+                          validate: imageValueError,
+                          mono: true,
+                        })}
+                      </div>
+                    ) : null
+                  }
+                </form.Subscribe>
+                {canManage ? (
+                  <div className="grid gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!blog || detect.isPending}
+                        onClick={() =>
+                          detect.mutate(undefined, {
+                            onSuccess: (d) => {
+                              setDetection(d)
+                              if (!d.supported || !d.image) return
+                              form.setFieldValue("imageOn", true)
+                              form.setFieldValue("imageField", d.image.field)
+                              form.setFieldValue("imageAltField", d.image.altField ?? "")
+                              form.setFieldValue("imageCreditField", d.image.creditField ?? "")
+                              form.setFieldValue("imageFile", d.image.file)
+                              form.setFieldValue("imageValue", d.image.value)
+                            },
+                          })
+                        }
+                      >
+                        <SparklesIcon data-icon="inline-start" />
+                        {detect.isPending ? m.blog.image.detecting : m.blog.image.detect}
+                      </Button>
+                      <p className="text-sm text-muted-foreground">
+                        {blog ? m.blog.image.detectHint : m.blog.image.detectNeedsSave}
+                      </p>
+                    </div>
+                    {detect.error ? <Banner title={errorMessage(detect.error)} /> : null}
+                    {detection ? <DetectionNote detection={detection} /> : null}
+                  </div>
+                ) : null}
+              </div>
             </fieldset>
 
             {save.error ? <Banner title={errorMessage(save.error)} /> : null}
@@ -419,6 +556,31 @@ export function BlogCard({ blog }: { blog: BlogTarget | undefined }) {
       </CardContent>
       <RemoveBlogDialog open={removing} onOpenChange={setRemoving} />
     </Card>
+  )
+}
+
+/** What detection found: its reason, the posts it read and what to double-check. */
+function DetectionNote({ detection: d }: { detection: ImageDetection }) {
+  return (
+    <div
+      role="status"
+      className="grid gap-1.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm"
+    >
+      <p className="font-medium">
+        {d.supported ? m.blog.image.detected : m.blog.image.notDetected}
+      </p>
+      <p>{d.reason}</p>
+      {d.warnings.map((w) => (
+        <p key={w} className="text-muted-foreground">
+          {w}
+        </p>
+      ))}
+      {d.posts.length > 0 ? (
+        <p className="font-mono text-xs break-all text-muted-foreground">
+          {m.blog.image.postsRead(d.posts.length)} {d.posts.join(", ")}
+        </p>
+      ) : null}
+    </div>
   )
 }
 
