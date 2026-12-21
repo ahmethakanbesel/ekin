@@ -224,6 +224,53 @@ func (c *Client) Tarball(ctx context.Context, token, repo, ref string) (io.ReadC
 	return res.Body, nil
 }
 
+// Tree lists the path of every file of repo at ref (a branch, a tag or a
+// commit). truncated is true when GitHub cut the list short, which it
+// does for very large repositories.
+func (c *Client) Tree(ctx context.Context, token, repo, ref string) (paths []string, truncated bool, err error) {
+	var tree struct {
+		Tree []struct {
+			Path string `json:"path"`
+			Type string `json:"type"`
+		} `json:"tree"`
+		Truncated bool `json:"truncated"`
+	}
+	if err := c.do(ctx, token, http.MethodGet, "/repos/"+repo+"/git/trees/"+url.PathEscape(ref)+"?recursive=1", nil, &tree); err != nil {
+		return nil, false, err
+	}
+	for _, e := range tree.Tree {
+		if e.Type == "blob" {
+			paths = append(paths, e.Path)
+		}
+	}
+	return paths, tree.Truncated, nil
+}
+
+// File returns the start of the file at path of repo at ref: at most max
+// bytes.
+func (c *Client) File(ctx context.Context, token, repo, ref, path string, max int) ([]byte, error) {
+	var f struct {
+		Type     string `json:"type"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	p := "/repos/" + repo + "/contents/" + strings.TrimPrefix(path, "/") + "?ref=" + url.QueryEscape(ref)
+	if err := c.do(ctx, token, http.MethodGet, p, nil, &f); err != nil {
+		return nil, err
+	}
+	if f.Type != "file" || f.Encoding != "base64" {
+		return nil, fmt.Errorf("github: %s is not a file", path)
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(f.Content, "\n", ""))
+	if err != nil {
+		return nil, fmt.Errorf("github: %s: %w", path, err)
+	}
+	if len(raw) > max {
+		raw = raw[:max]
+	}
+	return raw, nil
+}
+
 // head returns the SHA branch points at.
 func (c *Client) head(ctx context.Context, token, repo, branch string) (string, error) {
 	var ref struct {

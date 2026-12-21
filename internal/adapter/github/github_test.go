@@ -305,3 +305,45 @@ func TestChangedFilesAndTarball(t *testing.T) {
 		t.Fatalf("missing ref: %v", err)
 	}
 }
+
+func TestTreeAndFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(401)
+			return
+		}
+		switch {
+		case r.URL.Path == "/repos/o/site/git/trees/main" && r.URL.Query().Get("recursive") == "1":
+			_, _ = w.Write([]byte(`{"truncated":true,"tree":[{"path":"src","type":"tree"},{"path":"src/content/blog/a.md","type":"blob"},{"path":"public/x.jpg","type":"blob"}]}`))
+		case r.URL.Path == "/repos/o/site/contents/src/content/blog/a.md" && r.URL.Query().Get("ref") == "main":
+			// GitHub wraps base64 content at 60 columns.
+			_, _ = w.Write([]byte(`{"type":"file","encoding":"base64","content":"LS0tCnRpdGxl\nOiBBCi0tLQ==\n"}`))
+		case r.URL.Path == "/repos/o/site/contents/src":
+			_, _ = w.Write([]byte(`{"type":"dir"}`))
+		default:
+			w.WriteHeader(404)
+			_, _ = w.Write([]byte(`{"message":"Not Found"}`))
+		}
+	}))
+	defer srv.Close()
+	c := &github.Client{BaseURL: srv.URL}
+	ctx := context.Background()
+	paths, truncated, err := c.Tree(ctx, "tok", "o/site", "main")
+	if err != nil || !truncated || strings.Join(paths, ",") != "src/content/blog/a.md,public/x.jpg" {
+		t.Fatalf("tree = %v, truncated %v, %v", paths, truncated, err)
+	}
+	got, err := c.File(ctx, "tok", "o/site", "main", "src/content/blog/a.md", 1000)
+	if err != nil || string(got) != "---\ntitle: A\n---" {
+		t.Fatalf("file = %q, %v", got, err)
+	}
+	if got, _ := c.File(ctx, "tok", "o/site", "main", "src/content/blog/a.md", 5); string(got) != "---\nt" {
+		t.Fatalf("file cut to 5 bytes = %q", got)
+	}
+	if _, err := c.File(ctx, "tok", "o/site", "main", "src", 10); err == nil {
+		t.Fatal("a directory read as a file")
+	}
+	var apiErr *github.Error
+	if _, err := c.File(ctx, "tok", "o/site", "main", "missing.md", 10); !errors.As(err, &apiErr) || apiErr.Status != 404 {
+		t.Fatalf("missing file = %v", err)
+	}
+}
