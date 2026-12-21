@@ -40,6 +40,8 @@ export function RejectDialog({
   const target = useRetained(deliverable)
   const reject = useDeliverableAction(workspaceId, storyId, "reject")
   const kind = (m.values.kind[target?.kind ?? "video"] ?? "").toLowerCase()
+  // A draft of a page that is already live: rejecting drops the draft only.
+  const revising = !!target?.publication
 
   const confirm = async () => {
     if (!target) return
@@ -49,7 +51,7 @@ export function RejectDialog({
     } catch {
       return // shown in the dialog
     }
-    toast.success(m.review.rejected)
+    toast.success(revising ? m.review.discarded : m.review.rejected)
     onOpenChange(false)
     onRejected?.(updated)
   }
@@ -64,9 +66,11 @@ export function RejectDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{m.review.rejectTitle(kind)}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {revising ? m.review.discardRevisionTitle : m.review.rejectTitle(kind)}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            {m.review.rejectBody}
+            {revising ? m.review.discardRevisionBody : m.review.rejectBody}
             {unsent > 0 ? ` ${m.review.discardsNotes(unsent)}` : null}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -78,7 +82,7 @@ export function RejectDialog({
             disabled={reject.isPending}
             onClick={() => void confirm()}
           >
-            {m.review.reject}
+            {revising ? m.review.discardRevision : m.review.reject}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -20,6 +20,12 @@ Chrome. Every deliverable waits in **Review**: request changes (pinned to a mome
 video) and the agent revises in the same session; approve and it renders at 1080p and
 publishes to YouTube, or commits the article (and its translation) to your site.
 
+A published article can be **revised**: send notes from its page and the agent resumes on
+the same session while the live page stays up. Approving the revision updates the same
+file (a commit, or a new pull request), keeping the article's address and publication
+date. Discarding a revision leaves the published article as it was. A revision keeps the
+slug, so the URL cannot change; a lead article's translations are revised separately.
+
 For the website itself:
 
 - **Site audit**: Ekin crawls your site politely and raises findings (broken pages and

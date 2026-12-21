@@ -298,13 +298,16 @@ function StoryView({
   // draft to draft, and for the rest of the browser session.
   const wide = useMediaQuery("(min-width: 1280px)")
   const reviewing = canEdit && selected.status === "review" && !deciding
+  // A published article takes notes too: sending them starts a revision.
+  const revisable =
+    canEdit && selected.status === "published" && selected.kind === "article"
   const [docked, setDockedState] = useState(sheetRemembered)
   const setDocked = (open: boolean) => {
     setDockedState(open)
     rememberSheet(open)
   }
   const [sheetOpen, setSheetOpen] = useState(false)
-  const feedbackOpen = reviewing && (wide ? docked : sheetOpen)
+  const feedbackOpen = (reviewing || revisable) && (wide ? docked : sheetOpen)
   const setFeedbackOpen = wide ? setDocked : setSheetOpen
   const [focus, setFocus] = useState<FeedbackFocus | null>(null)
   // A request to focus the form belongs to the draft it was made on: the
@@ -537,7 +540,7 @@ function StoryView({
           />
         )}
       </section>
-      {reviewing && !review.editing ? (
+      {(reviewing && !review.editing) || revisable ? (
         <FeedbackSheet
           docked={wide}
           workspaceId={workspace.id}

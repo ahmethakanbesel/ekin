@@ -1100,8 +1100,14 @@ export const en = {
     undoApprove: (n: number) => `Undo approving revision ${n}`,
     approveUndone: (n: number) => `Approval undone — revision ${n} stays in review`,
     requestChanges: "Request changes",
+    revise: "Revise",
     reject: "Reject",
     rejectTitle: (kind: string) => `Reject this ${kind}?`,
+    discardRevision: "Discard revision",
+    discardRevisionTitle: "Discard this revision?",
+    discardRevisionBody:
+      "The published article stays live as it is. The agent stops working on this revision and its text is dropped.",
+    discarded: "Revision discarded",
     discardsNotes: (n: number) =>
       n === 1
         ? "Your unsent note is discarded."
@@ -1257,6 +1263,7 @@ export const en = {
     script: (title: string) => `Video script: ${title}`,
     scriptKind: "Video script",
     requestChanges: (n: number) => `Request changes to revision ${n}`,
+    revise: (n: number) => `Revise the published article (revision ${n})`,
     requestChangesUnsent: (n: number, notes: number) =>
       notes === 1
         ? `Request changes to revision ${n}, 1 note not sent yet`

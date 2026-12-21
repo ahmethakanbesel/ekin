@@ -89,6 +89,7 @@ export function ActionRail({
   // Notes waiting in the closed sheet show as a count on the button.
   const waiting = !sheetOpen && unsent > 0 ? unsent : 0
   const reviewing = canEdit && d.status === "review"
+  const revisable = canEdit && d.status === "published" && d.kind === "article"
   const shown = review.current?.number ?? d.revision
   const main: ReactNode[] = []
   let reject: ReactNode = null
@@ -175,6 +176,41 @@ export function ActionRail({
                   : m.feed.requestChanges(d.revision)
               }
               aria-keyshortcuts="N"
+              aria-expanded={sheetOpen}
+              aria-controls="feedback-sheet"
+              disabled={busy}
+              onClick={onClick}
+            />
+          }
+        >
+          <PencilLineIcon />
+        </RailTip>
+        {waiting ? (
+          <Badge
+            className="tabular pointer-events-none absolute -right-2 -bottom-1 h-5 min-w-5 rounded-full px-1.5 ring-2 ring-background"
+            aria-hidden="true"
+          >
+            {waiting}
+          </Badge>
+        ) : null}
+      </RailItem>
+    )
+  } else if (revisable) {
+    main.push(
+      <RailItem key="revise" label={m.review.revise}>
+        <RailTip
+          tip={m.feed.writeNote}
+          button={
+            <Button
+              ref={changesRef}
+              variant="outline"
+              size="icon-lg"
+              className={cn(round, tones.changes)}
+              aria-label={
+                waiting
+                  ? m.feed.requestChangesUnsent(d.revision, waiting)
+                  : m.feed.revise(d.revision)
+              }
               aria-expanded={sheetOpen}
               aria-controls="feedback-sheet"
               disabled={busy}
