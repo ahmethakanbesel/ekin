@@ -23,8 +23,10 @@ publishes to YouTube, or commits the article (and its translation) to your site.
 A published article can be **revised**: send notes from its page and the agent resumes on
 the same session while the live page stays up. Approving the revision updates the same
 file (a commit, or a new pull request), keeping the article's address and publication
-date. Discarding a revision leaves the published article as it was. A revision keeps the
-slug, so the URL cannot change; a lead article's translations are revised separately.
+date. An article whose pull request is still open can be revised too: the revision goes
+into that pull request. Approving a revised article also sends its published translations
+back to the agent to follow the new text. Discarding a revision leaves the article as it
+was. A revision keeps the slug, so the URL cannot change.
 
 For the website itself:
 

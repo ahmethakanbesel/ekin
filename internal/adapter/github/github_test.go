@@ -64,6 +64,7 @@ type fakeRepo struct {
 	moved     map[string]any
 	pulled    map[string]any
 	pullQuery string
+	edited    map[string]any
 }
 
 func (f *fakeRepo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +78,13 @@ func (f *fakeRepo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && p == "/pulls":
 		_ = json.Unmarshal(raw, &f.pulled)
 		_, _ = w.Write([]byte(`{"number":7,"html_url":"https://github.com/o/site/pull/7","state":"open"}`))
+	case p == "/git/ref/heads/ekin/x":
+		_, _ = w.Write([]byte(`{"object":{"sha":"branchtip"}}`))
+	case p == "/git/commits/branchtip":
+		_, _ = w.Write([]byte(`{"tree":{"sha":"branchtree"}}`))
+	case r.Method == http.MethodPatch && p == "/pulls/3":
+		_ = json.Unmarshal(raw, &f.edited)
+		_, _ = w.Write([]byte(`{}`))
 	case p == "/git/ref/heads/main":
 		_, _ = w.Write([]byte(`{"object":{"sha":"head"}}`))
 	case p == "/git/commits/head":
@@ -155,6 +163,28 @@ func TestOpenPullRequestResumes(t *testing.T) {
 		}
 		if len(f.calls) != 1 {
 			t.Fatalf("wrote after finding the pull request: %v", f.calls)
+		}
+	})
+	t.Run("an open pull request is updated with a commit on its branch", func(t *testing.T) {
+		f := &fakeRepo{openPulls: `[{"number":3,"html_url":"https://github.com/o/site/pull/3","state":"open"}]`}
+		srv := httptest.NewServer(f)
+		defer srv.Close()
+		in := prInput
+		in.Update, in.Title, in.Body = true, "blog: update post", "Revised."
+		pr, err := (&github.Client{BaseURL: srv.URL}).OpenPullRequest(context.Background(), "tok", in)
+		if err != nil || pr.Number != 3 {
+			t.Fatalf("pr = %+v %v", pr, err)
+		}
+		if f.moved["sha"] != "newcommit" || f.moved["force"] != nil {
+			t.Fatalf("branch moved = %v, want a fast-forward to the new commit", f.moved)
+		}
+		if f.edited["title"] != "blog: update post" || f.edited["body"] != "Revised." {
+			t.Fatalf("pull request edited = %v", f.edited)
+		}
+		for _, c := range f.calls {
+			if strings.Contains(c, "heads/main") && !strings.HasPrefix(c, "GET") {
+				t.Fatalf("the base branch moved: %v", f.calls)
+			}
 		}
 	})
 	t.Run("a branch left without a pull request moves to the new commit", func(t *testing.T) {

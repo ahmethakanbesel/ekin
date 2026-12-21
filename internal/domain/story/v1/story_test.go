@@ -780,8 +780,7 @@ func TestReviseOnlyAPublishedArticle(t *testing.T) {
 			inReview(s, a)
 			return s, a
 		},
-		"ready":                     readyArticle,
-		"awaiting its pull request": mergingArticle,
+		"ready": readyArticle,
 		"a video": func(t *testing.T) (*story.Story, *story.Deliverable) {
 			s := newStory(t, outputs(t, true, false, pipelinedomain.KindVideo, pipelinedomain.English))
 			v := s.Lead()
@@ -898,5 +897,125 @@ func TestARevisionsClosedPullRequestRestoresTheLivePage(t *testing.T) {
 	next, err := s.Retry(article.ID(), later)
 	if err != nil || next != story.StatusReady || article.Publication() == nil || !article.Revising() {
 		t.Fatalf("retry = %s %v, %+v, revising %v", next, err, article.Publication(), article.Revising())
+	}
+}
+
+func TestReviseWhileThePullRequestWaits(t *testing.T) {
+	s, article := mergingArticle(t)
+	if err := s.Revise(article.ID(), feedback(t), now); err != nil {
+		t.Fatal(err)
+	}
+	if article.Status() != story.StatusQueued || !article.Revising() || !article.Publication().Pending || article.Publication().PullRequest == nil {
+		t.Fatalf("revised = %s, revising %v, %+v", article.Status(), article.Revising(), article.Publication())
+	}
+	if pages := s.LivePages(); len(pages) != 0 {
+		t.Fatalf("a page whose pull request is not merged is live: %+v", pages)
+	}
+	later := now.Add(time.Hour)
+	_, _ = s.StartDrafting(article.ID(), later)
+	_, _ = s.Drafted(article.ID(), nil, "", "", story.Measures{}, later)
+	_, _ = s.Approve(article.ID(), id.New(), id.New, later)
+	_ = s.StartPublishing(article.ID(), id.New(), later)
+	pr := pullRequest
+	if err := s.Published(article.ID(), story.Publication{URL: "https://example.com/blog/x/", ExternalID: "x", PullRequest: &pr}, later); err != nil {
+		t.Fatal(err)
+	}
+	if pub := article.Publication(); article.Status() != story.StatusMerging || !pub.Pending || pub.Prior != nil || !pub.Since().Equal(now) {
+		t.Fatalf("after updating the pull request = %s, %+v", article.Status(), pub)
+	}
+	// Discarding a revision leaves the pull request waiting as it was.
+	if err := s.Revise(article.ID(), feedback(t), later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reject(article.ID(), later); err != nil {
+		t.Fatal(err)
+	}
+	if article.Status() != story.StatusMerging || article.Revising() {
+		t.Fatalf("after discarding = %s", article.Status())
+	}
+	if err := s.Merged(article.ID(), later); err != nil {
+		t.Fatalf("the pull request merges after the discarded revision: %v", err)
+	}
+	if pub := article.Publication(); pub.Pending || len(s.LivePages()) != 1 {
+		t.Fatalf("merged = %+v, live %+v", pub, s.LivePages())
+	}
+}
+
+func TestRevisionOfALivePageViaPullRequestKeepsThePageLive(t *testing.T) {
+	s, article := publishedArticle(t)
+	later := now.Add(time.Hour)
+	_ = s.Revise(article.ID(), feedback(t), later)
+	_, _ = s.StartDrafting(article.ID(), later)
+	_, _ = s.Drafted(article.ID(), nil, "", "", story.Measures{}, later)
+	_, _ = s.Approve(article.ID(), id.New(), id.New, later)
+	_ = s.StartPublishing(article.ID(), id.New(), later)
+	pr := pullRequest
+	_ = s.Published(article.ID(), story.Publication{URL: "https://example.com/blog/x/", ExternalID: "x", PullRequest: &pr}, later)
+	if pages := s.LivePages(); article.Status() != story.StatusMerging || len(pages) != 1 {
+		t.Fatalf("waiting for the pull request: %s, live %+v", article.Status(), pages)
+	}
+	// Revised again before the merge: the live page is still the first one.
+	if err := s.Revise(article.ID(), feedback(t), later); err != nil {
+		t.Fatal(err)
+	}
+	if prior := article.Publication().Prior; prior == nil || !prior.At.Equal(now) {
+		t.Fatalf("prior = %+v", article.Publication().Prior)
+	}
+	_ = s.Reject(article.ID(), later)
+	if err := s.Merged(article.ID(), later); err != nil || article.Publication().Prior != nil {
+		t.Fatalf("merged = %v, %+v", err, article.Publication())
+	}
+}
+
+func TestRevisingALeadRevisesItsPublishedTranslations(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		pr   *story.PullRequest
+	}{{name: "published"}, {name: "waiting for its pull request", pr: &pullRequest}} {
+		t.Run(tt.name, func(t *testing.T) {
+			a, _ := pipelinedomain.NewArticleSpec(900, []pipelinedomain.Language{pipelinedomain.English})
+			o, err := pipelinedomain.NewOutputs(nil, &a, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := newStory(t, o)
+			lead := s.Lead()
+			_, _ = s.StartDrafting(lead.ID(), now)
+			_, _ = s.Drafted(lead.ID(), nil, "", "", story.Measures{}, now)
+			translations, err := s.Approve(lead.ID(), id.New(), id.New, now)
+			if err != nil || len(translations) != 1 {
+				t.Fatalf("approve = %d translations, %v", len(translations), err)
+			}
+			tr := translations[0]
+			_ = s.StartPublishing(lead.ID(), id.New(), now)
+			_ = s.Published(lead.ID(), story.Publication{URL: "https://example.com/x/", ExternalID: "x"}, now)
+			_, _ = s.StartDrafting(tr.ID(), now)
+			_, _ = s.Drafted(tr.ID(), nil, "", "", story.Measures{}, now)
+			_, _ = s.Approve(tr.ID(), id.New(), id.New, now)
+			_ = s.StartPublishing(tr.ID(), id.New(), now)
+			if err := s.Published(tr.ID(), story.Publication{URL: "https://example.com/en/x/", ExternalID: "x", PullRequest: tt.pr}, now); err != nil {
+				t.Fatal(err)
+			}
+
+			later := now.Add(time.Hour)
+			if err := s.Revise(lead.ID(), feedback(t), later); err != nil {
+				t.Fatal(err)
+			}
+			_, _ = s.StartDrafting(lead.ID(), later)
+			_, _ = s.Drafted(lead.ID(), nil, "", "", story.Measures{}, later)
+			queued, err := s.Approve(lead.ID(), id.New(), id.New, later)
+			if err != nil || len(queued) != 1 || queued[0] != tr {
+				t.Fatalf("approving the revision queued %d, %v; want the translation", len(queued), err)
+			}
+			fb, err := s.StartDrafting(tr.ID(), later)
+			if err != nil || fb == nil || !tr.Revising() || !strings.Contains(fb.Notes[0].Text, "source article") {
+				t.Fatalf("translation: %v %v, revising %v", fb, err, tr.Revising())
+			}
+			// Approving a translation's own revision queues nothing more.
+			_, _ = s.Drafted(tr.ID(), nil, "", "", story.Measures{}, later)
+			if more, err := s.Approve(tr.ID(), id.New(), id.New, later); err != nil || len(more) != 0 {
+				t.Fatalf("approving the translation's revision queued %d, %v", len(more), err)
+			}
+		})
 	}
 }

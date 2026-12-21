@@ -89,7 +89,10 @@ export function ActionRail({
   // Notes waiting in the closed sheet show as a count on the button.
   const waiting = !sheetOpen && unsent > 0 ? unsent : 0
   const reviewing = canEdit && d.status === "review"
-  const revisable = canEdit && d.status === "published" && d.kind === "article"
+  const revisable =
+    canEdit &&
+    (d.status === "published" || d.status === "merging") &&
+    d.kind === "article"
   const shown = review.current?.number ?? d.revision
   const main: ReactNode[] = []
   let reject: ReactNode = null

@@ -342,12 +342,16 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 	locale := string(req.Deliverable.Language())
 	pubDate := s.now()
 	revised := false
+	var waiting *storydomain.PullRequest // the pull request this revision may go into
 	if live := req.Deliverable.Publication(); req.Deliverable.Revising() && live != nil {
 		// A revision replaces the live page: same address, same date.
 		if live.ExternalID != "" && live.ExternalID != a.Slug {
 			return storydomain.Publication{}, fmt.Errorf("the revision's slug %q differs from the live page's %q; a revised article keeps its address", a.Slug, live.ExternalID)
 		}
-		pubDate, revised = live.Since(), true
+		pubDate, revised = live.Since(), !live.Pending
+		if live.Pending {
+			waiting = live.PullRequest
+		}
 	}
 	fm := frontmatter{
 		Title: a.Title, SEOTitle: a.SEOTitle, Description: a.Description, PubDate: pubDate.Format("2006-01-02"),
@@ -388,8 +392,19 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 			return storydomain.Publication{}, err
 		}
 		if b.PullRequests() {
+			branch, update := branchFor(a.Slug, req.Deliverable), false
+			if waiting != nil && waiting.Repo == b.Repo {
+				// The article's earlier pull request, if still open, takes the revision.
+				state, err := s.gh.PullRequestState(ctx, token, waiting.Repo, waiting.Number)
+				if err != nil {
+					return storydomain.Publication{}, err
+				}
+				if state == github.PullOpen {
+					branch, update = waiting.Branch, true
+				}
+			}
 			pr, err := s.gh.OpenPullRequest(ctx, token, github.PullRequestInput{
-				Repo: b.Repo, Base: b.Branch, Branch: branchFor(a.Slug, req.Deliverable), Title: commitTitle(a.Title, revised),
+				Repo: b.Repo, Base: b.Branch, Branch: branch, Title: commitTitle(a.Title, revised), Update: update,
 				Body: pullRequestBody(a.Description, url, req.Revision.Number, imageCredit, revised), Files: files,
 			})
 			if err != nil {

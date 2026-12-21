@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -549,5 +550,122 @@ func TestRevisedArticleKeepsItsDateAndAddress(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(dir, "blog/tr/baska-yazi.md"))
 	if want := `pubDate: "` + time.Now().Format("2006-01-02") + `"`; !strings.Contains(string(raw), want) {
 		t.Fatalf("a new article lacks %q:\n%s", want, raw[:300])
+	}
+}
+
+// pendingRevisionRequest is a request to publish the revision of an
+// article whose pull request (#7 on branch) still waits to be merged.
+func pendingRevisionRequest(t *testing.T, ws uuid.UUID, article, branch string) productionsvc.PublishRequest {
+	t.Helper()
+	req := request(t, pipelinedomain.KindArticle, map[string]string{storydomain.ArtifactArticle: article}, nil)
+	req.WorkspaceID = ws
+	st, d := req.Story, req.Story.Lead()
+	at := time.Date(2026, 3, 9, 10, 0, 0, 0, time.UTC)
+	fb, _ := storydomain.NewFeedback([]storydomain.Note{{Text: "tighten", Scope: storydomain.ScopeAll}}, id.New(), at)
+	pr := storydomain.PullRequest{Repo: "o/site", Number: 7, URL: "https://github.com/o/site/pull/7", Branch: branch}
+	for _, step := range []func() error{
+		func() error { _, err := st.StartDrafting(d.ID(), at); return err },
+		func() error { _, err := st.Drafted(d.ID(), nil, "", "", storydomain.Measures{}, at); return err },
+		func() error { _, err := st.Approve(d.ID(), id.New(), id.New, at); return err },
+		func() error { return st.StartPublishing(d.ID(), id.New(), at) },
+		func() error {
+			return st.Published(d.ID(), storydomain.Publication{URL: "https://example.com/blog/ruminasyon-nedir/", ExternalID: "ruminasyon-nedir", PullRequest: &pr}, at)
+		},
+		func() error { return st.Revise(d.ID(), fb, at) },
+		func() error { _, err := st.StartDrafting(d.ID(), at); return err },
+		func() error { _, err := st.Drafted(d.ID(), nil, "", "", storydomain.Measures{}, at); return err },
+		func() error { _, err := st.Approve(d.ID(), id.New(), id.New, at); return err },
+		func() error { return st.StartPublishing(d.ID(), id.New(), at) },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return req
+}
+
+func TestRevisionGoesIntoTheOpenPullRequest(t *testing.T) {
+	article := "---\ntitle: \"Ruminasyon nedir\"\ndescription: \"" + strings.Repeat("açıklama ", 12) + "\"\nslug: ruminasyon-nedir\ntags: [ruminasyon]\n---\n\n" + strings.Repeat("kelime ", 200)
+	for _, tt := range []struct {
+		name       string
+		state      string // what GET /pulls/7 says
+		merged     bool
+		wantUpdate bool
+	}{
+		{name: "still open", state: "open", wantUpdate: true},
+		{name: "merged meanwhile", state: "closed", merged: true},
+		{name: "closed without merging", state: "closed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls []string
+			var edited map[string]string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				p := strings.TrimPrefix(r.URL.Path, "/repos/o/site")
+				calls = append(calls, r.Method+" "+p)
+				raw, _ := io.ReadAll(r.Body)
+				switch {
+				case r.Method == http.MethodGet && p == "/pulls":
+					if strings.Contains(r.URL.RawQuery, "ekin%2Fold-branch") {
+						_, _ = w.Write([]byte(`[{"number":7,"html_url":"https://github.com/o/site/pull/7"}]`))
+						return
+					}
+					_, _ = w.Write([]byte(`[]`))
+				case r.Method == http.MethodGet && p == "/pulls/7":
+					_ = json.NewEncoder(w).Encode(map[string]any{"number": 7, "state": tt.state, "merged": tt.merged})
+				case r.Method == http.MethodPatch && p == "/pulls/7":
+					_ = json.Unmarshal(raw, &edited)
+					_, _ = w.Write([]byte(`{}`))
+				case r.Method == http.MethodPost && p == "/pulls":
+					_, _ = w.Write([]byte(`{"number":8,"html_url":"https://github.com/o/site/pull/8"}`))
+				case strings.HasPrefix(p, "/git/ref/heads/"):
+					_, _ = w.Write([]byte(`{"object":{"sha":"tip"}}`))
+				case strings.HasPrefix(p, "/git/commits/tip"):
+					_, _ = w.Write([]byte(`{"tree":{"sha":"tree"}}`))
+				case p == "/git/blobs", p == "/git/trees", p == "/git/commits":
+					_, _ = w.Write([]byte(`{"sha":"x"}`))
+				case r.Method == http.MethodPost && p == "/git/refs":
+					w.WriteHeader(http.StatusCreated)
+					_, _ = w.Write([]byte(`{}`))
+				case r.Method == http.MethodPatch && strings.HasPrefix(p, "/git/refs/heads/"):
+					_, _ = w.Write([]byte(`{}`))
+				default:
+					t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer srv.Close()
+			ctx := context.Background()
+			box, _ := secretbox.New([]byte("test-secret-0123456789"))
+			svc := publishingsvc.NewService(publishingrepo.NewInMemory(), box, func(context.Context) *youtube.Client { return &youtube.Client{} },
+				&github.Client{BaseURL: srv.URL}, slog.New(slog.DiscardHandler))
+			ws, token := id.New(), "ghtok"
+			if _, err := svc.SaveBlog(ctx, ws, publishingsvc.BlogInput{Token: &token, BlogTarget: publishingdomain.BlogTarget{
+				Kind: publishingdomain.BlogGitHub, Repo: "o/site", Mode: publishingdomain.PublishPullRequest,
+				ContentDir: "src/content/blog", SiteURL: "https://example.com", DefaultLocale: "tr",
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			pub, err := svc.Article().Publish(ctx, pendingRevisionRequest(t, ws, article, "ekin/old-branch"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			updated := slices.Contains(calls, "PATCH /pulls/7")
+			if updated != tt.wantUpdate {
+				t.Fatalf("updated the open pull request = %v, want %v; calls %v", updated, tt.wantUpdate, calls)
+			}
+			if tt.wantUpdate {
+				if pub.PullRequest == nil || pub.PullRequest.Number != 7 || pub.PullRequest.Branch != "ekin/old-branch" ||
+					!slices.Contains(calls, "PATCH /git/refs/heads/ekin/old-branch") || slices.Contains(calls, "POST /pulls") {
+					t.Fatalf("publication %+v, calls %v", pub.PullRequest, calls)
+				}
+				if edited["title"] != "blog: Ruminasyon nedir" || !strings.Contains(edited["body"], "publishes the article") {
+					t.Fatalf("pull request edited = %v: its page is not live yet, so it is still a new article", edited)
+				}
+				return
+			}
+			if pub.PullRequest == nil || pub.PullRequest.Number != 8 || pub.PullRequest.Branch == "ekin/old-branch" {
+				t.Fatalf("a new pull request was expected: %+v, calls %v", pub.PullRequest, calls)
+			}
+		})
 	}
 }

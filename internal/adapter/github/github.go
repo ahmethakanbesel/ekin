@@ -72,6 +72,10 @@ type PullRequestInput struct {
 	// Base. A change starts from the commit it was made on, so the pull
 	// request shows exactly its edits and any conflict with later work.
 	From string
+	// Update adds the files as a new commit on the branch of a pull
+	// request that is already open, and rewrites its title and body; the
+	// pull request is otherwise returned as it is.
+	Update bool
 }
 
 // OpenPullRequest commits in.Files onto the tip of in.Base, points
@@ -90,7 +94,27 @@ func (c *Client) OpenPullRequest(ctx context.Context, token string, in PullReque
 		return PullRequest{}, err
 	}
 	if len(open) > 0 {
-		return PullRequest{Number: open[0].Number, URL: open[0].HTMLURL, Branch: in.Branch}, nil
+		pr := PullRequest{Number: open[0].Number, URL: open[0].HTMLURL, Branch: in.Branch}
+		if !in.Update {
+			return pr, nil
+		}
+		tip, err := c.head(ctx, token, in.Repo, in.Branch)
+		if err != nil {
+			return PullRequest{}, err
+		}
+		sha, err := c.commitOnto(ctx, token, in.Repo, tip, in.Title, in.Files)
+		if err != nil {
+			return PullRequest{}, err
+		}
+		if err := c.do(ctx, token, http.MethodPatch, "/repos/"+in.Repo+"/git/refs/heads/"+in.Branch,
+			map[string]any{"sha": sha}, nil); err != nil {
+			return PullRequest{}, err
+		}
+		if err := c.do(ctx, token, http.MethodPatch, fmt.Sprintf("/repos/%s/pulls/%d", in.Repo, pr.Number),
+			map[string]any{"title": in.Title, "body": in.Body}, nil); err != nil {
+			return PullRequest{}, err
+		}
+		return pr, nil
 	}
 	base := in.From
 	if base == "" {

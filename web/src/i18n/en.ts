@@ -1106,7 +1106,7 @@ export const en = {
     discardRevision: "Discard revision",
     discardRevisionTitle: "Discard this revision?",
     discardRevisionBody:
-      "The published article stays live as it is. The agent stops working on this revision and its text is dropped.",
+      "The article stays as it is, live or waiting for its pull request. The agent stops working on this revision and its text is dropped.",
     discarded: "Revision discarded",
     discardsNotes: (n: number) =>
       n === 1

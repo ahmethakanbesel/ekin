@@ -227,10 +227,16 @@ type Publication struct {
 	ExternalID  string       `json:"externalId"`
 	At          time.Time    `json:"at"`
 	PullRequest *PullRequest `json:"pullRequest,omitempty"`
-	// FirstAt is when the page first went live, set once a published
-	// article has been revised: At moves to each revision's publication,
-	// FirstAt stays, and the page keeps its publication date.
+	// FirstAt is when the page was first published, set once an article
+	// has been revised: At moves to each revision's publication, FirstAt
+	// stays, and the page keeps its publication date.
 	FirstAt time.Time `json:"firstAt,omitzero"`
+	// Pending is set while the pull request waits to be merged: the
+	// page is not live yet.
+	Pending bool `json:"pending,omitempty"`
+	// Prior is the live page a pending pull request revises; it comes
+	// back if the pull request is closed without merging.
+	Prior *Publication `json:"prior,omitempty"`
 }
 
 // Since is when the page first went live.
@@ -325,13 +331,13 @@ func (d *Deliverable) Revising() bool {
 	return false
 }
 
-// restoreLive puts back the publication an article had before its
+// restoreLive puts back the live page an article had before its
 // revision's pull request, and reports whether there was one.
 func (d *Deliverable) restoreLive() bool {
-	if d.published == nil || d.published.FirstAt.IsZero() {
+	if d.published == nil || d.published.Prior == nil {
 		return false
 	}
-	d.published = &Publication{URL: d.published.URL, ExternalID: d.published.ExternalID, At: d.published.FirstAt, FirstAt: d.published.FirstAt}
+	d.published = d.published.Prior
 	return true
 }
 
@@ -630,23 +636,37 @@ func (s *Story) RequestChanges(id uuid.UUID, fb Feedback, now time.Time) error {
 
 // Revise sends a published article back to the agent with a reviewer's
 // notes. The page stays live while the new revision is written and
-// reviewed; approving it publishes over the same page. Only a published
-// article can be revised: not a video, a site change or an article whose
-// pull request is still open.
+// reviewed; approving it publishes over the same page. An article whose
+// pull request is still open can be revised too: the revision goes into
+// that pull request. Only an article can be revised, not a video or a
+// site change.
 func (s *Story) Revise(id uuid.UUID, fb Feedback, now time.Time) error {
-	d, err := s.find(id, StatusPublished)
+	d, err := s.find(id, StatusPublished, StatusMerging)
 	if err != nil {
 		return err
 	}
 	if d.article == nil || d.kind != pipelinedomain.KindArticle || d.published == nil {
 		return apperror.New(apperror.InvalidTransition, "only a published article can be revised")
 	}
-	d.pending = &fb
-	d.failure, d.failedStep = "", ""
-	d.set(StatusQueued, now)
+	s.revise(d, fb, now)
 	s.touch(now)
 	return nil
 }
+
+func (s *Story) revise(d *Deliverable, fb Feedback, now time.Time) {
+	if d.status == StatusMerging {
+		pub := *d.published
+		pub.Pending = true // also for pull requests opened before the flag existed
+		d.published = &pub
+	}
+	d.pending = &fb
+	d.failure, d.failedStep = "", ""
+	d.set(StatusQueued, now)
+}
+
+// reviseNote is what a translation is told when its article was revised.
+const reviseNote = "The source article (source.md) was revised and approved. Update this translation to match " +
+	"the new source: change only what differs, keep the rest as it is, and keep the slug."
 
 // Approve accepts a deliverable in review. Videos need a final render;
 // articles are ready at once. Approving an article adds its
@@ -666,6 +686,7 @@ func (s *Story) Approve(id, by uuid.UUID, newID func() uuid.UUID, now time.Time)
 		s.touch(now)
 		return nil, nil
 	}
+	revising := d.Revising()
 	d.approvedBy, d.approvedAt = by, timeutil.Normalize(now)
 	if d.IsVideo() {
 		d.set(StatusFinalizing, now)
@@ -673,6 +694,17 @@ func (s *Story) Approve(id, by uuid.UUID, newID func() uuid.UUID, now time.Time)
 		d.set(StatusReady, now)
 	}
 	var queued []*Deliverable
+	if revising && d.article != nil && d.role != RoleTranslation {
+		// The translations follow the revised article.
+		fb := Feedback{Notes: []Note{{Text: reviseNote, Scope: ScopeAll}}, By: by, At: timeutil.Normalize(now)}
+		for _, t := range s.deliverables {
+			if t.sourceID == d.id && t.role == RoleTranslation && t.article != nil && t.published != nil &&
+				(t.status == StatusPublished || t.status == StatusMerging) {
+				s.revise(t, fb, now)
+				queued = append(queued, t)
+			}
+		}
+	}
 	if d.article != nil && d.role != RoleTranslation {
 		for _, lang := range d.article.Translations() {
 			if lang == d.language || s.hasTranslation(d.id, lang) {
@@ -727,8 +759,12 @@ func (s *Story) Reject(id uuid.UUID, now time.Time) error {
 	}
 	if d.Revising() || (d.status == StatusFailed && d.restoreLive()) {
 		// Dropping a revision leaves the published article as it was.
+		next := StatusPublished
+		if d.published != nil && d.published.Pending {
+			next = StatusMerging // its pull request, as it was, still waits
+		}
 		d.pending, d.failure, d.failedStep = nil, "", ""
-		d.set(StatusPublished, now)
+		d.set(next, now)
 		s.touch(now)
 		return nil
 	}
@@ -872,8 +908,18 @@ func (s *Story) Published(id uuid.UUID, pub Publication, now time.Time) error {
 		next = StatusMerging
 	}
 	pub.At = timeutil.Normalize(now)
+	pub.Pending = next == StatusMerging
 	if old := d.published; old != nil {
 		pub.FirstAt = old.Since()
+		switch {
+		case !pub.Pending:
+		case old.Pending:
+			pub.Prior = old.Prior
+		default:
+			prior := *old
+			prior.Prior = nil
+			pub.Prior = &prior
+		}
 	}
 	d.published = &pub
 	d.set(next, now)
@@ -890,6 +936,7 @@ func (s *Story) Merged(id uuid.UUID, now time.Time) error {
 	}
 	pub := *d.published
 	pub.At = timeutil.Normalize(now)
+	pub.Pending, pub.Prior = false, nil
 	d.published = &pub
 	d.set(StatusPublished, now)
 	s.touch(now)

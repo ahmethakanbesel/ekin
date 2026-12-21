@@ -370,7 +370,10 @@ func (s *Story) LivePages() []LivePage {
 	}
 	for _, d := range s.deliverables {
 		pub := d.Publication()
-		if (d.Status() != StatusPublished && !d.Revising()) || pub == nil {
+		if pub != nil && pub.Pending {
+			pub = pub.Prior // a pull request not merged yet: only the page it revises is live
+		}
+		if pub == nil || (d.Status() != StatusPublished && d.Status() != StatusMerging && !d.Revising()) {
 			continue
 		}
 		switch {

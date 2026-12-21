@@ -2404,3 +2404,57 @@ func TestPublishedArticleCanBeRevised(t *testing.T) {
 		t.Fatalf("after dropping the revision: %s r%d", got.Status(), got.Revision())
 	}
 }
+
+// Approving a revision of the lead article sends its published
+// translations back to the agent to follow it.
+func TestRevisedArticleBringsItsTranslationsAlong(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	article, _ := pipelinedomain.NewArticleSpec(900, []pipelinedomain.Language{pipelinedomain.English})
+	outputs, _ := pipelinedomain.NewOutputs(nil, &article, "")
+	source, _ := pipelinedomain.NewPromptSource("Kaygı üzerine.")
+	p, err := f.pipelines.Create(ctx, f.ws, pipelinedomain.Definition{Name: "A", Language: pipelinedomain.Turkish, Outputs: outputs, Source: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.pipelines.RunNow(ctx, f.ws, p.ID(), 1)
+	f.drain(t)
+	st := f.story(t)
+	lead := st.Lead().ID()
+	approve := func(id_ uuid.UUID) {
+		t.Helper()
+		if _, err := f.svc.Approve(ctx, f.ws, st.ID(), id_, id.New()); err != nil {
+			t.Fatal(err)
+		}
+		f.drain(t)
+	}
+	approve(lead)
+	tr := f.story(t).Deliverables()[1]
+	approve(tr.ID())
+	for _, d := range f.story(t).Deliverables() {
+		if d.Status() != storydomain.StatusPublished {
+			t.Fatalf("%s is %s before the revision", d.Language(), d.Status())
+		}
+	}
+
+	fb, _ := storydomain.NewFeedback([]storydomain.Note{{Text: "Girişi kısalt", Scope: storydomain.ScopeAll}}, id.New(), time.Now())
+	if _, err := f.svc.RequestChanges(ctx, f.ws, st.ID(), lead, fb); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	if got, _ := f.story(t).Deliverable(tr.ID()); got.Status() != storydomain.StatusPublished {
+		t.Fatalf("the translation moved before the revision was approved: %s", got.Status())
+	}
+	approve(lead)
+	ds := f.story(t).Deliverables()
+	if ds[0].Status() != storydomain.StatusPublished || ds[0].Revision() != 2 {
+		t.Fatalf("lead = %s r%d", ds[0].Status(), ds[0].Revision())
+	}
+	if ds[1].Status() != storydomain.StatusReview || ds[1].Revision() != 2 || !ds[1].Revising() {
+		t.Fatalf("translation = %s r%d revising %v, want a revision in review", ds[1].Status(), ds[1].Revision(), ds[1].Revising())
+	}
+	approve(tr.ID())
+	if got, _ := f.story(t).Deliverable(tr.ID()); got.Status() != storydomain.StatusPublished || got.Revision() != 2 {
+		t.Fatalf("translation after approving its revision = %s r%d", got.Status(), got.Revision())
+	}
+}

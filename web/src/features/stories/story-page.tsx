@@ -300,7 +300,9 @@ function StoryView({
   const reviewing = canEdit && selected.status === "review" && !deciding
   // A published article takes notes too: sending them starts a revision.
   const revisable =
-    canEdit && selected.status === "published" && selected.kind === "article"
+    canEdit &&
+    (selected.status === "published" || selected.status === "merging") &&
+    selected.kind === "article"
   const [docked, setDockedState] = useState(sheetRemembered)
   const setDocked = (open: boolean) => {
     setDockedState(open)
