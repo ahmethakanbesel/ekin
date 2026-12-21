@@ -261,7 +261,7 @@
   </div>
 {/snippet}
 {#snippet feed(limit)}
-  <div class="grid gap-6">
+  <div class="grid grid-cols-1 gap-6">
     {#each activity.slice(0, limit) as [Icon, title, detail, time, color]}
       <div class="flex gap-3 relative event">
         <span
