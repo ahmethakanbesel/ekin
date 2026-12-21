@@ -35,7 +35,6 @@ button:active {
 button:disabled {
   opacity: 0.5;
 }
-nav button,
 .btn {
   display: flex;
   align-items: center;
@@ -43,22 +42,6 @@ nav button,
   gap: 8px;
   padding: 9px 14px;
   border-radius: 11px;
-}
-nav button {
-  width: 126px;
-  color: #686c75;
-  position: relative;
-}
-nav button[aria-current] {
-  color: #15171d;
-}
-.slider {
-  position: absolute;
-  width: 33.333%;
-  height: 100%;
-  background: #f0f1f4;
-  border-radius: 11px;
-  transition: transform 0.36s cubic-bezier(0.2, 0.85, 0.3, 1.1);
 }
 .panel,
 .btn {
@@ -145,12 +128,6 @@ canvas {
   }
 }
 @media (max-width: 640px) {
-  nav button {
-    width: 33.333%;
-    font-size: 13px;
-    gap: 5px;
-    padding: 9px 0;
-  }
   .btn {
     font-size: 13px;
     padding: 9px;
