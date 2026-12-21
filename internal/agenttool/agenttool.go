@@ -79,6 +79,9 @@ type Spec struct {
 	Change bool `json:"change,omitempty"`
 	// Build is how the change's site is built; nil when it has no build.
 	Build *BuildSpec `json:"build,omitempty"`
+	// Cover marks an article whose blog takes a featured image: it picks
+	// a photo (stock or library) and makes it the cover.
+	Cover bool `json:"cover,omitempty"`
 }
 
 // stockSides are the shortest side a stock file must have and the
@@ -147,6 +150,7 @@ const usage = `usage: ekin tool <command> [flags]
                                                    thumbnails/<n>.jpg and <n>.small.jpg
   thumbnail --stills 12.4,30                       full-size video frames for the thumbnails, into
                                                    thumbnails/stills/<t>.jpg
+  cover  <file> --alt "what it shows"              an article: make a photo from assets/ the featured image
   build                                            a change: run the site's build on repo/
   diff                                             a change: show it, and write change.patch
 `
@@ -213,6 +217,22 @@ func Run(ctx context.Context, e Env, args []string) error {
 			return err
 		}
 		return e.thumbnail(ctx, *stills, *n)
+	case "cover":
+		alt := fs.String("alt", "", "alt text: what the picture shows, in the article's language")
+		// The file comes first, as the usage says; flag stops at it.
+		rest, file := args[1:], ""
+		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+			file, rest = rest[0], rest[1:]
+		}
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if file == "" && fs.NArg() == 1 {
+			file = fs.Arg(0)
+		} else if fs.NArg() > 0 {
+			return errors.New("usage: ekin tool cover <file in assets/> --alt \"what it shows\"")
+		}
+		return e.cover(file, *alt)
 	case "build":
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
