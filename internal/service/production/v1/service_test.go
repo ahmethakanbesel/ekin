@@ -236,6 +236,15 @@ func (a *fakeAgent) Run(ctx context.Context, req claude.Request) (claude.Result,
 		a.mu.Lock()
 		body += a.articleTail
 		a.mu.Unlock()
+		if spec := toolSpec(req); spec.Cover {
+			// An article whose blog takes a featured image picks a stock photo.
+			write("assets/pexels-photo-7.jpg", "jpeg-bytes")
+			write("assets/credits.json", `[{"file":"assets/pexels-photo-7.jpg","source":"Pexels","kind":"photo","author":"Ana"}]`)
+			env := agenttool.Env{Dir: req.Dir, Spec: spec, Stdout: io.Discard, Stderr: io.Discard}
+			if err := agenttool.Run(ctx, env, []string{"cover", "assets/pexels-photo-7.jpg", "--alt", "Pencereden bakan bir kadın"}); err != nil {
+				return claude.Result{}, err
+			}
+		}
 		write("article.md", "---\ntitle: \"Kaygı nedir\"\ndescription: \"Kaygının bedensel ve zihinsel belirtilerini, endişeden farkını ve ne zaman destek almak gerektiğini anlatan yazı.\"\nslug: kaygi-nedir\ntags: [kaygi]\n---\n\n"+body)
 	}
 	return claude.Result{SessionID: "session-" + filepath.Base(req.Dir), Text: "done"}, nil
@@ -2206,5 +2215,93 @@ func TestSEOSourceSkipsKeywordsGoogleAlreadyShowsTheSiteFor(t *testing.T) {
 				t.Fatalf("planned %d stories; want one for %q", len(list), tt.want)
 			}
 		})
+	}
+}
+
+// takesCovers says whether every workspace's blog takes a featured image.
+type takesCovers bool
+
+func (c takesCovers) TakesFeaturedImage(context.Context, uuid.UUID) bool { return bool(c) }
+
+// articleDraft runs an article pipeline once on host and returns the
+// article draft's agent request and the story's lead deliverable.
+func articleDraft(t *testing.T, f fixture, host *production.Service) (claude.Request, *storydomain.Deliverable) {
+	t.Helper()
+	ctx := context.Background()
+	article, _ := pipelinedomain.NewArticleSpec(900, nil)
+	outputs, _ := pipelinedomain.NewOutputs(nil, &article, "")
+	source, _ := pipelinedomain.NewPromptSource("Kaygı üzerine.")
+	p, err := f.pipelines.Create(ctx, f.ws, pipelinedomain.Definition{Name: "A", Language: pipelinedomain.Turkish, Outputs: outputs, Source: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.pipelines.RunNow(ctx, f.ws, p.ID(), 1)
+	f.drainOn(t, host)
+	var draft claude.Request
+	for _, r := range f.agent.prompts {
+		if len(r.JSONSchema) == 0 && strings.HasPrefix(r.Prompt, "Read INSTRUCTIONS.md") {
+			draft = r
+			break
+		}
+	}
+	if draft.Dir == "" {
+		t.Fatal("the agent was never asked to draft the article")
+	}
+	return draft, f.story(t).Lead()
+}
+
+func TestArticleDraftPicksAFeaturedImage(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	host := f.hostWith(func(d *production.Deps) { d.Covers = takesCovers(true) })
+	draft, lead := articleDraft(t, f, host)
+	if !slices.Contains(draft.Tools, "Bash") || !slices.Contains(draft.Allowed, "Bash(ekin tool:*)") {
+		t.Fatalf("the article agent has tools %v, allowed %v; it needs the ekin tool commands", draft.Tools, draft.Allowed)
+	}
+	if spec := toolSpec(draft); !spec.Cover || spec.Width <= spec.Height {
+		t.Fatalf("tool spec = %+v; want a cover wanted in a landscape frame", spec)
+	}
+	revs, err := f.svc.Revisions(ctx, f.ws, f.story(t).ID(), lead.ID())
+	if err != nil || len(revs) != 1 {
+		t.Fatalf("revisions = %d, %v", len(revs), err)
+	}
+	rev := revs[0]
+	if name, ok := rev.CoverArtifact(); !ok || name != "cover.jpg" || rev.Artifacts[storydomain.ArtifactCoverMeta] == "" {
+		t.Fatalf("revision artifacts = %v", rev.ArtifactNames())
+	}
+	rc, _, err := f.blobs.Open(ctx, rev.Artifacts["cover.jpg"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	if got, _ := io.ReadAll(rc); string(got) != "jpeg-bytes" {
+		t.Fatalf("stored cover = %q", got)
+	}
+	meta, _, _ := f.blobs.Open(ctx, rev.Artifacts[storydomain.ArtifactCoverMeta])
+	defer func() { _ = meta.Close() }()
+	if raw, _ := io.ReadAll(meta); !strings.Contains(string(raw), "Pencereden bakan bir kadın") || !strings.Contains(string(raw), "Photo by Ana on Pexels") {
+		t.Fatalf("cover.json = %s", raw)
+	}
+	instructions, _ := os.ReadFile(filepath.Join(draft.Dir, "INSTRUCTIONS.md"))
+	if !strings.Contains(string(instructions), "## Featured image") || !strings.Contains(string(instructions), "ekin tool cover") {
+		t.Fatalf("instructions do not ask for a featured image:\n%s", instructions)
+	}
+}
+
+// A blog that takes no featured image leaves article drafts as they were:
+// no shell for the agent, no image in the revision.
+func TestArticleDraftWithoutFeaturedImage(t *testing.T) {
+	f := newFixture(t)
+	draft, lead := articleDraft(t, f, f.svc)
+	if slices.Contains(draft.Tools, "Bash") || toolSpec(draft).Cover {
+		t.Fatalf("tools %v, spec %+v", draft.Tools, toolSpec(draft))
+	}
+	revs, _ := f.svc.Revisions(context.Background(), f.ws, f.story(t).ID(), lead.ID())
+	if _, ok := revs[0].CoverArtifact(); ok {
+		t.Fatalf("revision has a cover: %v", revs[0].ArtifactNames())
+	}
+	instructions, _ := os.ReadFile(filepath.Join(draft.Dir, "INSTRUCTIONS.md"))
+	if strings.Contains(string(instructions), "Featured image") {
+		t.Fatal("instructions ask for a featured image")
 	}
 }

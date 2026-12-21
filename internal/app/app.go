@@ -238,6 +238,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		Dedupe:     dynamicDedupe{settings},
 		Sites:      site,
 		Repos:      publishing.Repositories(),
+		Covers:     publishing,
 		Visibility: visibility,
 		SERP:       paidSERP(wallet, seo),
 		Related:    site.Related,

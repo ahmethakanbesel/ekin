@@ -32,5 +32,36 @@ Use `##` and `###` headings, short paragraphs, lists where they help, **bold**
 sparingly. No H1 in the body (the title is the H1). No closing "conclusion"
 boilerplate; end with a useful takeaway. Do not mention that an AI wrote it.
 
+{{- if .Cover}}
+
+## Featured image
+
+The blog shows one photo at the top of each article. Ekin puts it in the post's
+frontmatter and publishes the file; you only choose it, after `article.md` is written.
+Do not mention it in `article.md` and do not add an image field.
+
+{{if eq .PhotoMode "library" -}}
+Take it from the library only: `{{.Tool}} library --type photo --query "words"`, then
+`{{.Tool}} library use <id>`. Do not search stock.
+{{- else if eq .PhotoMode "mixed" -}}
+Look in the library first: `{{.Tool}} library --type photo --query "words"`, then
+`{{.Tool}} library use <id>`. Search stock only when nothing there fits:
+`{{.Tool}} stock --type photo --query "calm sea at dusk"`.
+{{- else -}}
+Search stock: `{{.Tool}} stock --type photo --query "calm sea at dusk" --count 3`. Queries
+are English, concrete and visual (what a camera would see), not the article's abstract topic.
+{{- end}}
+
+Then make your pick the cover, in one command:
+
+`{{.Tool}} cover assets/<file> --alt "one sentence saying what the picture shows"`
+
+Pick a landscape photo that fits the article's subject and tone, with no text or
+logos in it and no recognisable person where the topic is sensitive (health, mental
+health, money). The alt text describes what is in the picture, in {{.LanguageName}}, not
+keywords. The image is optional: if nothing fits or a tool answers with an error you
+cannot fix (no stock key, an empty library), skip it and finish the article.
+{{- end}}
+
 When `article.md` is done, reread it once for accuracy, tone and Turkish/English
 grammar, fix what you find, and reply with two sentences summarising it.

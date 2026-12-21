@@ -156,6 +156,14 @@ func (s *Service) Blog(ctx context.Context, workspaceID uuid.UUID) (publishingdo
 	return b, err == nil, err
 }
 
+// TakesFeaturedImage reports whether the workspace's blog takes a
+// featured image with each article: it has a target with an image
+// mapping.
+func (s *Service) TakesFeaturedImage(ctx context.Context, workspaceID uuid.UUID) bool {
+	b, ok, err := s.Blog(ctx, workspaceID)
+	return err == nil && ok && b.Image != nil
+}
+
 // SaveBlog validates and stores the blog target.
 func (s *Service) SaveBlog(ctx context.Context, workspaceID uuid.UUID, in BlogInput) (publishingdomain.BlogTarget, error) {
 	b := in.BlogTarget

@@ -438,3 +438,26 @@ func TestArticlePullRequestCarriesFeaturedImage(t *testing.T) {
 		t.Fatalf("pull request body = %q", body)
 	}
 }
+
+func TestTakesFeaturedImage(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t, nil)
+	ws := id.New()
+	if svc.TakesFeaturedImage(ctx, ws) {
+		t.Fatal("a workspace without a blog takes featured images")
+	}
+	blog := publishingdomain.BlogTarget{Kind: publishingdomain.BlogDir, Dir: t.TempDir(), ContentDir: "content/blog"}
+	if _, err := svc.SaveBlog(ctx, ws, publishingsvc.BlogInput{BlogTarget: blog}); err != nil {
+		t.Fatal(err)
+	}
+	if svc.TakesFeaturedImage(ctx, ws) {
+		t.Fatal("a blog without a mapping takes featured images")
+	}
+	blog.Image = &publishingdomain.FeaturedImage{Field: "image", File: "public/{slug}.{ext}", Value: "/{slug}.{ext}"}
+	if _, err := svc.SaveBlog(ctx, ws, publishingsvc.BlogInput{BlogTarget: blog}); err != nil {
+		t.Fatal(err)
+	}
+	if !svc.TakesFeaturedImage(ctx, ws) || svc.TakesFeaturedImage(ctx, id.New()) {
+		t.Fatal("only the workspace with a mapping takes featured images")
+	}
+}

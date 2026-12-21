@@ -209,6 +209,10 @@ func (s *Service) RunDraft(ctx context.Context, task DraftTask, dir string) (Dra
 	case task.Change:
 		tools = append(tools, "Bash")
 		allowed = append(allowed, s.changeAllowed(ctx)...)
+	case task.Spec.Cover:
+		// An article that takes a featured image picks it with the media tools.
+		tools = append(tools, "Bash")
+		allowed = append(allowed, s.ekinAllowed(ctx)...)
 	}
 	req := claude.Request{Dir: dir, Tools: tools, Allowed: allowed, Timeout: s.cfg.AgentTimeout, Env: s.toolEnv(ctx, task.Spec),
 		Model: task.Agent.Model, Effort: string(task.Agent.Effort)}
@@ -645,6 +649,9 @@ func (s *Service) prepare(ctx context.Context, st *storydomain.Story, d *storydo
 	default:
 		data["Words"] = d.Article().Words()
 		data["VideoURL"], data["VideoID"] = source.videoURL, source.videoID
+		if err := s.prepareCover(ctx, st, d, dir, &t, data); err != nil {
+			return t, err
+		}
 		if instructions, err = execute("article.md", data); err != nil {
 			return t, err
 		}
@@ -659,6 +666,27 @@ func (s *Service) prepare(ctx context.Context, st *storydomain.Story, d *storydo
 		}
 	}
 	return t, write("BRIEF.md", s.brief(st, d, t, source))
+}
+
+// coverFrame is the frame a featured image is picked for: a landscape
+// photo wide enough for a blog's header.
+const coverWidth, coverHeight = 1600, 900
+
+// prepareCover sets up an article whose blog takes a featured image: the
+// drafting agent gets the media tools, the photos the library allows it
+// and the story's photo source, and the prompt says to pick one. An
+// article whose blog takes none is left as it was.
+func (s *Service) prepareCover(ctx context.Context, st *storydomain.Story, d *storydomain.Deliverable, dir string, t *task, data map[string]any) error {
+	_ = os.Remove(filepath.Join(dir, agenttool.CatalogPath))
+	if s.covers == nil || d.IsChange() || !s.covers.TakesFeaturedImage(ctx, st.WorkspaceID()) {
+		return nil
+	}
+	t.spec.Cover = true
+	t.spec.Width, t.spec.Height = coverWidth, coverHeight
+	t.spec.Media = st.Brief().Production.Media
+	data["Cover"], data["Media"], data["Tool"] = true, mediaModes(t.spec.Media), toolCmd
+	data["PhotoMode"] = t.spec.Media.Photo.String()
+	return s.writeCatalog(ctx, st, t.spec.Media, librarydomain.OrientationLandscape, dir)
 }
 
 // writeSERP puts what is known about the pages ranking for an SEO story's
@@ -1095,7 +1123,7 @@ func draftPrompt(task DraftTask) (string, error) {
 		})
 	case fb != nil && task.Resume != "":
 		return execute("revise.md", map[string]any{
-			"Revision": task.Revision, "Count": len(fb.Notes), "Notes": feedbackList(fb), "Tool": toolCmd,
+			"Revision": task.Revision, "Count": len(fb.Notes), "Notes": feedbackList(fb), "Tool": toolCmd, "Cover": task.Spec.Cover,
 		})
 	case fb != nil:
 		return "Read INSTRUCTIONS.md, then BRIEF.md, and do the task they describe.\n\n" +
@@ -1229,6 +1257,10 @@ func (s *Service) archive(ctx context.Context, st *storydomain.Story, d *storydo
 		storydomain.ArtifactArticle:       "article.md",
 		storydomain.ArtifactNarration:     "narration/speech.wav",
 		storydomain.ArtifactNarrationText: narrationFile,
+	}
+	if cover, ok := agenttool.CoverFile(dir); ok {
+		files[cover] = cover
+		files[storydomain.ArtifactCoverMeta] = storydomain.ArtifactCoverMeta
 	}
 	for name, rel := range files {
 		p := filepath.Join(dir, rel)

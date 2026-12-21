@@ -81,6 +81,12 @@ type Library interface {
 	Settle(ctx context.Context, workspaceID, deliverableID uuid.UUID, decided librarysvc.Decided) (int, error)
 }
 
+// Covers says whether a workspace's blog takes a featured image with
+// each article (the publishing service, which holds the blog's layout).
+type Covers interface {
+	TakesFeaturedImage(ctx context.Context, workspaceID uuid.UUID) bool
+}
+
 // Enqueuer is the part of the job service this package needs.
 type Enqueuer interface {
 	Enqueue(ctx context.Context, spec jobdomain.Spec) (*jobdomain.Job, bool, error)
@@ -212,6 +218,7 @@ type Service struct {
 	defaults   Defaults
 	sites      Sites
 	repos      Repositories
+	covers     Covers
 	visibility Visibility
 	serp       SERP
 	related    Related
@@ -248,6 +255,8 @@ type Deps struct {
 	// are refused.
 	Sites Sites
 	Repos Repositories
+	// Covers is optional: without it articles carry no featured image.
+	Covers Covers
 	// Visibility is optional: without it visibility pipelines are refused.
 	Visibility Visibility
 	// SERP is optional: it returns the briefing on the pages that rank for a
@@ -329,7 +338,7 @@ func NewService(cfg Config, d Deps) *Service {
 	return &Service{
 		cfg: cfg, stories: d.Stories, pipelines: d.Pipelines, knowledge: d.Knowledge, jobs: d.Jobs, tx: d.Tx,
 		blobs: d.Blobs, agent: d.Agent, renderer: d.Renderer, notifier: notifier, dedupe: d.Dedupe, seo: d.SEO, templates: d.Templates, voices: d.Voices,
-		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, visibility: d.Visibility, serp: d.SERP, related: d.Related, titles: d.Titles, ranking: d.Ranking, pages: d.Pages, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
+		library: d.Library, defaults: d.Defaults, sites: d.Sites, repos: d.Repos, covers: d.Covers, visibility: d.Visibility, serp: d.SERP, related: d.Related, titles: d.Titles, ranking: d.Ranking, pages: d.Pages, links: d.Links, publishers: map[pipelinedomain.Kind]Publisher{}, log: log, now: time.Now,
 	}
 }
 
