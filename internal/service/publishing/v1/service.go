@@ -334,17 +334,29 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 		Title: a.Title, SEOTitle: a.SEOTitle, Description: a.Description, PubDate: s.now().Format("2006-01-02"),
 		Locale: locale, Draft: b.Draft, Author: b.Author, Tags: a.Tags, TranslationKey: req.TranslationKey,
 	}
-	head, err := yaml.Marshal(fm)
-	if err != nil {
+	var node yaml.Node
+	if err := node.Encode(fm); err != nil {
 		return storydomain.Publication{}, err
 	}
 	vertical := req.Lead != nil && strings.Contains(req.Lead.URL, "/shorts/")
 	body := embedMarker.ReplaceAllStringFunc(a.Body, func(m string) string {
 		return embed(embedMarker.FindStringSubmatch(m)[1], a.Title, vertical)
 	})
-	post := "---\n" + string(head) + "---\n\n" + body + "\n"
 	path := filepath.ToSlash(filepath.Join(b.ContentDir, locale, a.Slug+".md"))
-	files := []github.File{{Path: path, Content: []byte(post)}}
+	var files []github.File
+	var imageCredit string
+	if img, ok, err := p.featuredImage(ctx, b, req, a.Slug, locale, &node); err != nil {
+		return storydomain.Publication{}, err
+	} else if ok {
+		files = append(files, img.file)
+		imageCredit = img.credit
+	}
+	head, err := yaml.Marshal(&node)
+	if err != nil {
+		return storydomain.Publication{}, err
+	}
+	post := "---\n" + string(head) + "---\n\n" + body + "\n"
+	files = append(files, github.File{Path: path, Content: []byte(post)})
 
 	url := b.PostURL(locale, a.Slug)
 	if b.SiteURL == "" {
@@ -359,7 +371,7 @@ func (p articlePublisher) Publish(ctx context.Context, req productionsvc.Publish
 		if b.PullRequests() {
 			pr, err := s.gh.OpenPullRequest(ctx, token, github.PullRequestInput{
 				Repo: b.Repo, Base: b.Branch, Branch: branchFor(a.Slug, req.Deliverable), Title: "blog: " + a.Title,
-				Body: pullRequestBody(a.Description, url, req.Revision.Number), Files: files,
+				Body: pullRequestBody(a.Description, url, req.Revision.Number, imageCredit), Files: files,
 			})
 			if err != nil {
 				return storydomain.Publication{}, err
@@ -428,9 +440,66 @@ func branchFor(slug string, d *storydomain.Deliverable) string {
 	return "ekin/" + slug + "-" + hex[len(hex)-8:]
 }
 
-func pullRequestBody(description, url string, revision int) string {
-	return fmt.Sprintf("%s\n\nApproved in Ekin (revision %d). Merging this pull request publishes the article at %s.\n",
+// pullRequestBody describes an article's pull request; imageCredit is
+// the featured image's credit when the blog has no field to carry it.
+func pullRequestBody(description, url string, revision int, imageCredit string) string {
+	body := fmt.Sprintf("%s\n\nApproved in Ekin (revision %d). Merging this pull request publishes the article at %s.\n",
 		strings.TrimSpace(description), revision, url)
+	if imageCredit != "" {
+		body += "\nFeatured image: " + imageCredit + "\n"
+	}
+	return body
+}
+
+// featuredImage commits the revision's featured image where the blog
+// keeps images and sets its fields in the frontmatter fm. It does
+// nothing, and reports false, when the blog has no featured images or the
+// revision has none. The credit comes back only when the blog has no
+// field for it.
+func (p articlePublisher) featuredImage(ctx context.Context, b publishingdomain.BlogTarget, req productionsvc.PublishRequest, slug, locale string, fm *yaml.Node) (placedImage, bool, error) {
+	if b.Image == nil {
+		return placedImage{}, false, nil
+	}
+	name, ok := req.Revision.CoverArtifact()
+	if !ok {
+		return placedImage{}, false, nil
+	}
+	file, value, ok := b.Image.Place(slug, locale, filepath.Ext(name))
+	if !ok {
+		return placedImage{}, false, nil
+	}
+	data, err := readAll(ctx, req, name)
+	if err != nil {
+		return placedImage{}, false, err
+	}
+	var meta storydomain.CoverMeta
+	if _, has := req.Revision.Artifacts[storydomain.ArtifactCoverMeta]; has {
+		raw, err := readAll(ctx, req, storydomain.ArtifactCoverMeta)
+		if err != nil {
+			return placedImage{}, false, err
+		}
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			return placedImage{}, false, fmt.Errorf("%s: %w", storydomain.ArtifactCoverMeta, err)
+		}
+	}
+	setField(fm, b.Image.Field, value)
+	if b.Image.AltField != "" && meta.Alt != "" {
+		setField(fm, b.Image.AltField, meta.Alt)
+	}
+	out := placedImage{file: github.File{Path: file, Content: data}}
+	if b.Image.CreditField != "" {
+		if meta.Credit != "" {
+			setField(fm, b.Image.CreditField, meta.Credit)
+		}
+	} else {
+		out.credit = meta.Credit
+	}
+	return out, true, nil
+}
+
+type placedImage struct {
+	file   github.File
+	credit string
 }
 
 // embed is a privacy-friendly responsive YouTube player in plain HTML,

@@ -96,8 +96,11 @@ type BlogTarget struct {
 	DefaultLocale string
 	Author        string
 	Draft         bool // publish with draft: true for a final human pass
-	SealedToken   string
-	UpdatedAt     time.Time
+	// Image maps the featured image onto the blog's layout; nil when the
+	// blog has no featured images.
+	Image       *FeaturedImage
+	SealedToken string
+	UpdatedAt   time.Time
 }
 
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
@@ -159,6 +162,13 @@ func (b *BlogTarget) Validate() error {
 		return fail("site URL must start with https://")
 	}
 	b.SiteURL = strings.TrimRight(b.SiteURL, "/")
+	if b.Image != nil {
+		img := *b.Image
+		if err := img.validate(); err != nil {
+			return err
+		}
+		b.Image = &img
+	}
 	return nil
 }
 

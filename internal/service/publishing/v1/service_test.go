@@ -310,3 +310,131 @@ func TestArticleAsPullRequest(t *testing.T) {
 		t.Fatal("read a pull request for a workspace without a blog target")
 	}
 }
+
+// withCover adds a featured image to the revision the request publishes.
+func withCover(req *productionsvc.PublishRequest, files map[string]string) {
+	artifacts := map[string]string{}
+	for name := range files {
+		artifacts[name] = "blob/" + name
+	}
+	req.Revision = storydomain.Revision{Number: 1, Artifacts: artifacts}
+}
+
+func TestArticleFeaturedImage(t *testing.T) {
+	article := "---\ntitle: \"Ruminasyon nedir\"\ndescription: \"" + strings.Repeat("açıklama ", 12) + "\"\nslug: ruminasyon-nedir\ntags: [ruminasyon]\n---\n\n" + strings.Repeat("kelime ", 200)
+	cover := "\x89PNG-bytes"
+	meta := `{"alt":"Bir kadın pencereden bakıyor","credit":"Ana on Pexels"}`
+	tests := []struct {
+		name    string
+		image   *publishingdomain.FeaturedImage
+		files   map[string]string
+		wantImg string // the image's path in the checkout; "" for none
+		want    []string
+		reject  []string
+	}{
+		{
+			name:    "public folder with alt and credit",
+			image:   &publishingdomain.FeaturedImage{Field: "heroImage", AltField: "heroAlt", CreditField: "heroCredit", File: "public/blog/{slug}/cover.{ext}", Value: "/blog/{slug}/cover.{ext}"},
+			files:   map[string]string{"cover.png": cover, storydomain.ArtifactCoverMeta: meta},
+			wantImg: "public/blog/ruminasyon-nedir/cover.png",
+			want:    []string{"heroImage: /blog/ruminasyon-nedir/cover.png", "heroAlt: Bir kadın pencereden bakıyor", "heroCredit: Ana on Pexels"},
+		},
+		{
+			name:    "nested object",
+			image:   &publishingdomain.FeaturedImage{Field: "cover.src", AltField: "cover.alt", File: "src/assets/{slug}.{ext}", Value: "../../assets/{slug}.{ext}"},
+			files:   map[string]string{"cover.webp": cover, storydomain.ArtifactCoverMeta: meta},
+			wantImg: "src/assets/ruminasyon-nedir.webp",
+			want:    []string{"cover:\n    src: ../../assets/ruminasyon-nedir.webp\n    alt: Bir kadın pencereden bakıyor"},
+			reject:  []string{"Ana on Pexels"},
+		},
+		{
+			name:   "the blog takes no featured image",
+			image:  nil,
+			files:  map[string]string{"cover.png": cover},
+			reject: []string{"image:", "cover"},
+		},
+		{
+			name:   "the revision has no image",
+			image:  &publishingdomain.FeaturedImage{Field: "image", File: "public/{slug}.{ext}", Value: "/{slug}.{ext}"},
+			files:  map[string]string{},
+			reject: []string{"image:"},
+		},
+		{
+			name:   "the metadata alone is not an image",
+			image:  &publishingdomain.FeaturedImage{Field: "image", File: "public/{slug}.{ext}", Value: "/{slug}.{ext}"},
+			files:  map[string]string{storydomain.ArtifactCoverMeta: meta},
+			reject: []string{"image:"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc := newService(t, nil)
+			ws, dir := id.New(), t.TempDir()
+			if _, err := svc.SaveBlog(ctx, ws, publishingsvc.BlogInput{BlogTarget: publishingdomain.BlogTarget{
+				Kind: publishingdomain.BlogDir, Dir: dir, ContentDir: "content/blog", SiteURL: "https://example.com", DefaultLocale: "tr", Image: tt.image,
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			files := map[string]string{storydomain.ArtifactArticle: article}
+			for k, v := range tt.files {
+				files[k] = v
+			}
+			req := request(t, pipelinedomain.KindArticle, files, nil)
+			req.WorkspaceID = ws
+			withCover(&req, tt.files)
+			if _, err := svc.Article().Publish(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, "content/blog/tr/ruminasyon-nedir.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			post := string(raw)
+			for _, w := range tt.want {
+				if !strings.Contains(post, w) {
+					t.Errorf("post lacks %q:\n%s", w, post)
+				}
+			}
+			for _, r := range tt.reject {
+				if strings.Contains(post, r) {
+					t.Errorf("post has %q:\n%s", r, post)
+				}
+			}
+			if tt.wantImg != "" {
+				if got, err := os.ReadFile(filepath.Join(dir, tt.wantImg)); err != nil || string(got) != cover {
+					t.Errorf("image at %s = %q, %v", tt.wantImg, got, err)
+				}
+			}
+		})
+	}
+}
+
+func TestArticlePullRequestCarriesFeaturedImage(t *testing.T) {
+	ctx := context.Background()
+	var merged, closed bool
+	gh, opened := fakeGitHub(t, &merged, &closed)
+	box, _ := secretbox.New([]byte("test-secret-0123456789"))
+	svc := publishingsvc.NewService(publishingrepo.NewInMemory(), box, func(context.Context) *youtube.Client { return &youtube.Client{} },
+		&github.Client{BaseURL: gh.URL}, slog.New(slog.DiscardHandler))
+	ws, token := id.New(), "ghtok"
+	if _, err := svc.SaveBlog(ctx, ws, publishingsvc.BlogInput{Token: &token, BlogTarget: publishingdomain.BlogTarget{
+		Kind: publishingdomain.BlogGitHub, Repo: "o/site", Mode: publishingdomain.PublishPullRequest, ContentDir: "src/content/blog",
+		SiteURL: "https://example.com", DefaultLocale: "tr",
+		Image: &publishingdomain.FeaturedImage{Field: "image", File: "public/{slug}.{ext}", Value: "/{slug}.{ext}"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	article := "---\ntitle: \"Ruminasyon nedir\"\ndescription: \"" + strings.Repeat("açıklama ", 12) + "\"\nslug: ruminasyon-nedir\ntags: [ruminasyon]\n---\n\n" + strings.Repeat("kelime ", 200)
+	files := map[string]string{storydomain.ArtifactArticle: article, "cover.jpg": "jpeg", storydomain.ArtifactCoverMeta: `{"credit":"Ana on Pexels"}`}
+	req := request(t, pipelinedomain.KindArticle, files, nil)
+	req.WorkspaceID = ws
+	withCover(&req, files)
+	if _, err := svc.Article().Publish(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	// With no field for the credit, the reviewer is told it in the pull request.
+	if body := (*opened)["body"]; !strings.Contains(body, "Featured image: Ana on Pexels") {
+		t.Fatalf("pull request body = %q", body)
+	}
+}

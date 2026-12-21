@@ -396,6 +396,27 @@ const (
 	ArtifactSummary     = "summary.md"
 )
 
+// ArtifactCoverMeta describes an article's featured image (alt text and
+// credit); the image itself is the artifact CoverArtifact finds.
+const ArtifactCoverMeta = "cover.json"
+
+// CoverMeta is the content of ArtifactCoverMeta.
+type CoverMeta struct {
+	Alt    string `json:"alt,omitempty"`
+	Credit string `json:"credit,omitempty"`
+}
+
+// CoverArtifact is the name of the revision's featured image, stored as
+// "cover.<ext>", and whether it has one.
+func (r Revision) CoverArtifact() (string, bool) {
+	for _, name := range r.ArtifactNames() {
+		if ext, ok := strings.CutPrefix(name, "cover."); ok && ext != "" && ext != "json" && !strings.Contains(ext, ".") {
+			return name, true
+		}
+	}
+	return "", false
+}
+
 // Captioned reports whether the revision has narration with word timings
 // to make captions from.
 func (r Revision) Captioned() bool {
