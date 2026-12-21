@@ -275,7 +275,7 @@ gives it back, and a crawl that no longer raises it resolves it.
 The agent works on a copy of the repository (the GitHub repository at the tip of its
 branch, or the local checkout, as set in **Settings › Publishing › Blog**). It may edit
 files there and run two commands, `ekin tool build` and `ekin tool diff`, nothing else. The build is
-the **Build command** in Settings › Site (for example `npm ci && npm run build`); it runs
+the **Build command** in Settings › Site (for example `bun install --frozen-lockfile && bun run build`); it runs
 at the repository's root with none of Ekin's or the agent's secrets in its environment,
 and whatever it writes is cleaned up, so build output never becomes part of the change. A
 change must pass the build before it comes to review, and may not touch `.github/`.
@@ -289,7 +289,7 @@ token needs contents write access, and pull requests write access in pull-reques
 
 Changes run only on workers that share the server's database (`ekin worker` beside
 `ekin serve`, or `ekin all`), never on a remote hybrid worker, and the build needs the
-site's toolchain on that host: the `ekin` image has git, Node.js and npm.
+site's toolchain on that host: the `ekin` image has git and bun (no Node.js or npm: `node` is bun, so tools whose scripts start with `#!/usr/bin/env node` still run, and a build command written for npm becomes `bun install` and `bun run`).
 
 ## Workspace research wallet
 
@@ -406,7 +406,7 @@ environment variables below, which remain the fallback.
 | Duplicate verdicts | `EKIN_OPENROUTER_API_KEY` (Jev) |
 | AI visibility | The same OpenRouter key: every check asks the models you list (OpenRouter ids; `:online` searches the web) and OpenRouter bills each call. Prompts are drafted by the authoring agent. |
 | Site crawl | `EKIN_CRAWL_DELAY` (500ms between requests); `EKIN_CRAWL_ALLOW_PRIVATE=true` to crawl a site on Ekin's own network |
-| Changes | The blog target's repository (GitHub token with contents and, for pull requests, pull requests write access; or a local git checkout) and a build command in Settings › Site. Changes run on workers that share the server's database, with the site's toolchain installed (the `ekin` image has git, Node.js and npm). |
+| Changes | The blog target's repository (GitHub token with contents and, for pull requests, pull requests write access; or a local git checkout) and a build command in Settings › Site. Changes run on workers that share the server's database, with the site's toolchain installed (the `ekin` image has git and bun). |
 | Search Console | The YouTube OAuth client with the `webmasters.readonly` scope added to its consent screen; redirect URI `<EKIN_PUBLIC_URL>/api/v1/oauth/searchconsole/callback`; then connect in Settings › Publishing |
 | YouTube | `EKIN_YOUTUBE_CLIENT_ID/SECRET`; redirect URI `<EKIN_PUBLIC_URL>/api/v1/oauth/youtube/callback`; then connect the channel in workspace settings |
 | Blog | Workspace settings → GitHub repo + token, or a local checkout. A GitHub blog either commits each approved article to its branch or opens a pull request for it (the token then needs pull requests write access too); the article waits in **Awaiting merge** and is marked published once the pull request is merged. The server checks open pull requests every `EKIN_MERGE_POLL` (5m); one closed without merging fails the article, and Retry opens a new one. |

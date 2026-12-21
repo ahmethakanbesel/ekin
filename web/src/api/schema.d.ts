@@ -3210,7 +3210,7 @@ export interface components {
             /** @description Pages a crawl fetches at most; 500 when omitted. */
             maxPages?: number;
             schedule?: components["schemas"]["SiteSchedule"];
-            /** @description Shell command that builds the site from its repository's root (e.g. npm ci && npm run build); every change must pass it. Empty for none. */
+            /** @description Shell command that builds the site from its repository's root (e.g. bun install --frozen-lockfile && bun run build); every change must pass it. Empty for none. */
             build?: string;
         };
         Site: {

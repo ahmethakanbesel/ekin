@@ -89,7 +89,7 @@ type Settings struct {
 	MaxPages int // 0 means DefaultMaxPages
 	Schedule Schedule
 	// Build is the shell command that builds the site from its
-	// repository's root (npm ci && npm run build); a change must pass it
+	// repository's root (bun install --frozen-lockfile && bun run build); a change must pass it
 	// before review. Empty skips the build.
 	Build string
 }

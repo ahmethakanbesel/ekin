@@ -2442,7 +2442,7 @@ export const en = {
       build: "Build command",
       buildHint:
         "Runs at the repository's root before a change goes to review; the change must pass it. The repository itself is set in Publishing › Blog. Leave empty to skip the build.",
-      buildPlaceholder: "npm ci && npm run build",
+      buildPlaceholder: "bun install --frozen-lockfile && bun run build",
       buildInvalid: "One line of at most 1000 characters.",
       save: "Save",
       saving: "Saving…",

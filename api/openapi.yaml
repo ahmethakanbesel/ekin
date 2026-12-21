@@ -4717,7 +4717,7 @@ components:
         url: { type: string, description: "The site's address, e.g. https://example.com; crawls start here and stay on its host." }
         maxPages: { type: integer, minimum: 1, maximum: 5000, description: Pages a crawl fetches at most; 500 when omitted. }
         schedule: { $ref: "#/components/schemas/SiteSchedule" }
-        build: { type: string, maxLength: 1000, description: "Shell command that builds the site from its repository's root (e.g. npm ci && npm run build); every change must pass it. Empty for none." }
+        build: { type: string, maxLength: 1000, description: "Shell command that builds the site from its repository's root (e.g. bun install --frozen-lockfile && bun run build); every change must pass it. Empty for none." }
 
     Site:
       type: object
