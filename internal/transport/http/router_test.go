@@ -157,6 +157,7 @@ func newServer(t *testing.T) *server {
 		Jobs:       jobs,
 		Knowledge:  knowledge,
 		Library:    library,
+		Publishing: publishing,
 		Defaults: defaultssvc.NewService(settingsrepo.NewSQLite(tx), settings, defaultssvc.Config{Profile: "default", Effort: "high"}).
 			WithTemplates(templates),
 		PublicURL: publicURL,
@@ -950,4 +951,42 @@ func TestStoryConversionsNeedAStoryInTheWorkspace(t *testing.T) {
 	path := "/api/v1/workspaces/" + ws.Id.String() + "/stories/" + uuid.NewString() + "/conversions"
 	c.call("GET", path, nil, 404, nil)
 	srv.signedIn(t, "second@example.com").call("GET", path, nil, 404, nil)
+}
+
+func TestBlogFeaturedImageMapping(t *testing.T) {
+	srv := newServer(t)
+	c := srv.signedIn(t, "first@example.com")
+	ws := c.workspace("first")
+	path := "/api/v1/workspaces/" + ws.Id.String() + "/integrations/blog"
+	blog := func(image any) map[string]any {
+		b := map[string]any{"kind": "dir", "dir": t.TempDir(), "contentDir": "content/blog"}
+		if image != nil {
+			b["image"] = image
+		}
+		return b
+	}
+	var got gen.Integrations
+	c.call("PUT", path, blog(nil), 200, &got)
+	if got.Blog == nil || got.Blog.Image != nil {
+		t.Fatalf("a blog without a mapping has %+v", got.Blog)
+	}
+	// A mapping that would make articles overwrite each other's image is refused.
+	c.fail("PUT", path, blog(map[string]any{"field": "image", "file": "public/cover.{ext}", "value": "/cover.{ext}"}), 400, "ValidationFailed")
+	c.call("PUT", path, blog(map[string]any{
+		"field": "cover.src", "altField": "cover.alt", "file": "public/blog/{slug}/cover.{ext}", "value": "/blog/{slug}/cover.{ext}",
+	}), 200, &got)
+	img := got.Blog.Image
+	if img == nil || img.Field != "cover.src" || *img.AltField != "cover.alt" || img.CreditField != nil || img.File != "public/blog/{slug}/cover.{ext}" {
+		t.Fatalf("mapping = %+v", img)
+	}
+	c.call("GET", "/api/v1/workspaces/"+ws.Id.String()+"/integrations", nil, 200, &got)
+	if got.Blog.Image == nil || got.Blog.Image.Value != "/blog/{slug}/cover.{ext}" {
+		t.Fatalf("mapping after reload = %+v", got.Blog.Image)
+	}
+	// Saving without one turns featured images off.
+	var off gen.Integrations
+	c.call("PUT", path, blog(nil), 200, &off)
+	if off.Blog == nil || off.Blog.Image != nil {
+		t.Fatalf("mapping stayed: %+v", off.Blog)
+	}
 }

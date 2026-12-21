@@ -48,6 +48,11 @@ func (h *Handler) integrations(ctx context.Context, ws uuid.UUID) (gen.Integrati
 			mode := gen.PublishMode(b.Mode)
 			out.Blog.Mode = &mode
 		}
+		if img := b.Image; img != nil {
+			out.Blog.Image = &gen.FeaturedImage{
+				Field: img.Field, AltField: opt(img.AltField), CreditField: opt(img.CreditField), File: img.File, Value: img.Value,
+			}
+		}
 	}
 	return out, nil
 }
@@ -104,6 +109,11 @@ func (h *Handler) SaveBlog(ctx context.Context, req gen.SaveBlogRequestObject) (
 	if b.Mode != nil {
 		in.Mode = publishingdomain.PublishMode(*b.Mode)
 	}
+	if img := b.Image; img != nil {
+		in.Image = &publishingdomain.FeaturedImage{
+			Field: img.Field, AltField: str(img.AltField), CreditField: str(img.CreditField), File: img.File, Value: img.Value,
+		}
+	}
 	if _, err := h.svc.SaveBlog(ctx, req.WorkspaceId, in); err != nil {
 		return nil, err
 	}
@@ -147,4 +157,12 @@ func str(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// opt is s for the wire, or nil when empty.
+func opt(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

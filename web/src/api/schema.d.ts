@@ -2906,6 +2906,7 @@ export interface components {
             author: string;
             /** @description Publish with draft true for a last manual pass. */
             draft: boolean;
+            image?: components["schemas"]["FeaturedImage"];
             hasToken: boolean;
         };
         BlogInput: {
@@ -2922,8 +2923,23 @@ export interface components {
             defaultLocale?: string;
             author?: string;
             draft?: boolean;
+            /** @description Omit for a blog without featured images. */
+            image?: components["schemas"]["FeaturedImage"];
             /** @description GitHub token with contents write access (and pull requests write access in pull_request mode). Omit to keep the stored one. */
             token?: string;
+        };
+        /** @description How a blog takes an article's featured image. file and value are templates over {slug}, {locale} and {ext}; value also knows {path} (the file's path in the repository) and {file} (its name). */
+        FeaturedImage: {
+            /** @description The frontmatter key holding the image; dotted for a nested one (cover.src). */
+            field: string;
+            /** @description The frontmatter key for the alt text. */
+            altField?: string;
+            /** @description The frontmatter key for the photo credit. */
+            creditField?: string;
+            /** @description Where the image is committed, e.g. marketing/public/blog/{slug}/cover.{ext} */
+            file: string;
+            /** @description What the field holds, e.g. /blog/{slug}/cover.{ext} */
+            value: string;
         };
         /**
          * @description How approved articles reach a GitHub repository: a commit on the branch, or a branch of their own and a pull request against it that a person merges. Local checkouts are always written directly.

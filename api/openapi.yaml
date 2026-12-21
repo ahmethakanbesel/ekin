@@ -4334,6 +4334,7 @@ components:
         defaultLocale: { type: string }
         author: { type: string }
         draft: { type: boolean, description: Publish with draft true for a last manual pass. }
+        image: { $ref: "#/components/schemas/FeaturedImage" }
         hasToken: { type: boolean }
 
     BlogInput:
@@ -4354,11 +4355,28 @@ components:
         defaultLocale: { type: string }
         author: { type: string }
         draft: { type: boolean }
+        image:
+          allOf: [{ $ref: "#/components/schemas/FeaturedImage" }]
+          description: Omit for a blog without featured images.
         token:
           type: string
           description: >-
             GitHub token with contents write access (and pull requests write
             access in pull_request mode). Omit to keep the stored one.
+
+    FeaturedImage:
+      type: object
+      required: [field, file, value]
+      description: >-
+        How a blog takes an article's featured image. file and value are
+        templates over {slug}, {locale} and {ext}; value also knows {path}
+        (the file's path in the repository) and {file} (its name).
+      properties:
+        field: { type: string, description: "The frontmatter key holding the image; dotted for a nested one (cover.src)." }
+        altField: { type: string, description: The frontmatter key for the alt text. }
+        creditField: { type: string, description: The frontmatter key for the photo credit. }
+        file: { type: string, description: "Where the image is committed, e.g. marketing/public/blog/{slug}/cover.{ext}" }
+        value: { type: string, description: "What the field holds, e.g. /blog/{slug}/cover.{ext}" }
 
     PublishMode:
       type: string
