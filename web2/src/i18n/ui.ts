@@ -13,5 +13,7 @@ export const x = {
   stay: "Stay",
   collapse: "Collapse the sidebar",
   expand: "Expand the sidebar",
+  removed: (what: string) => `Removed “${what}”.`,
+  undo: "Undo",
   hero: "Nothing goes out without you.",
 }
