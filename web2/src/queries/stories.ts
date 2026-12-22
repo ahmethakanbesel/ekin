@@ -434,7 +434,8 @@ export function useAnnotateRevision(workspaceId: string, storyId: string, delive
     onSuccess: (rev: Revision) => {
       qc.setQueriesData<Revision[]>(
         { queryKey: keys.revisions(workspaceId, storyId, deliverableId) },
-        (old) => old?.map((r) => (r.number === rev.number ? rev : r))
+        // A revision's own artifacts sit under the same key; only the list is an array.
+        (old) => (Array.isArray(old) ? old.map((r) => (r.number === rev.number ? rev : r)) : old)
       )
     },
   })
