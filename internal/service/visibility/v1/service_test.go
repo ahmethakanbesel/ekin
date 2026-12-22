@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -405,4 +406,147 @@ type readyAsker bool
 func (r readyAsker) Enabled() bool { return bool(r) }
 func (readyAsker) Ask(context.Context, string, string) (openrouter.Answer, error) {
 	return openrouter.Answer{}, errors.New("not asked")
+}
+
+// busySearcher answers like o11's engines: each call takes a while. It
+// counts the calls in flight, and holds each one until `meet` calls are in
+// flight together (or gives up after a second, as a sequential check would
+// make it).
+type busySearcher struct {
+	meet int
+	mu   sync.Mutex
+	// pendingFor makes the first call for a prompt answer "still working".
+	pendingFor map[string]bool
+	inFlight   int
+	maxSeen    int
+	calls      int
+	requests   map[uuid.UUID]int
+	together   chan struct{}
+	once       sync.Once
+}
+
+func (b *busySearcher) Search(_ context.Context, request uuid.UUID, engine, prompt string, _ dataforseo.Market) (researchsvc.Answer, error) {
+	b.mu.Lock()
+	if b.requests == nil {
+		b.requests = map[uuid.UUID]int{}
+		b.together = make(chan struct{})
+	}
+	b.calls++
+	b.requests[request]++
+	b.inFlight++
+	b.maxSeen = max(b.maxSeen, b.inFlight)
+	if b.inFlight >= b.meet {
+		b.once.Do(func() { close(b.together) })
+	}
+	pending := b.pendingFor[prompt]
+	delete(b.pendingFor, prompt)
+	b.mu.Unlock()
+	select {
+	case <-b.together:
+	case <-time.After(time.Second):
+	}
+	b.mu.Lock()
+	b.inFlight--
+	b.mu.Unlock()
+	if pending {
+		return researchsvc.Answer{}, researchsvc.ErrPending
+	}
+	return researchsvc.Answer{Text: "Acme is a good pick, says " + engine, Citations: []string{"https://acme.com/"}, Cost: 0.0042}, nil
+}
+
+func parallelCheck(t *testing.T, searcher *busySearcher, prompts, monthlyCap int) (*visibilitysvc.Service, uuid.UUID, visibilitysvc.RunPayload) {
+	t.Helper()
+	ctx := context.Background()
+	ws := id.New()
+	svc := visibilitysvc.NewService(visibilitysvc.Deps{
+		Repo: visibilityrepo.NewInMemory(), Tx: &db.MemTxManager{}, Jobs: &jobs{},
+		Asker:  func(context.Context) visibilitysvc.Asker { return &fakeAsker{} },
+		Search: func(context.Context, uuid.UUID) visibilitysvc.Searcher { return searcher },
+		Known: func(context.Context, uuid.UUID) visibilitysvc.Context {
+			return visibilitysvc.Context{Country: "tr", Language: "tr"}
+		},
+	})
+	save := func(limit int) {
+		if _, err := svc.SaveSettings(ctx, ws, visibilitydomain.Settings{Brand: visibilitydomain.Brand{Name: "Acme", Domain: "acme.com"},
+			Models: []string{"o11/chatgpt-search"}, MonthlyCap: limit}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(100)
+	for i := range prompts {
+		if _, err := svc.AddPrompt(ctx, ws, fmt.Sprintf("question %d?", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run, err := svc.StartRun(ctx, ws, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	save(monthlyCap)
+	return svc, ws, visibilitysvc.RunPayload{WorkspaceID: ws, RunID: run.ID}
+}
+
+// A check asks several questions at once, a few at a time: with calls that
+// take half a minute each, asking one by one would make a check last
+// minutes.
+func TestCheckAsksSeveralCallsAtOnce(t *testing.T) {
+	s := &busySearcher{meet: 3}
+	svc, ws, payload := parallelCheck(t, s, 12, 100)
+	started := time.Now()
+	if err := svc.RunCheck(context.Background(), payload); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(started); took > 800*time.Millisecond {
+		t.Fatalf("took %v: the calls waited for each other one by one", took)
+	}
+	if s.maxSeen < 3 || s.maxSeen > 5 || s.calls != 12 {
+		t.Fatalf("most in flight = %d (want 3 to 5), calls = %d (want 12)", s.maxSeen, s.calls)
+	}
+	rep, _ := svc.Report(context.Background(), ws, payload.RunID)
+	if rep.Run.Status != visibilitydomain.RunDone || rep.Run.Done != 12 || len(rep.Answers) != 12 || rep.Run.Cost < 0.0503 || rep.Run.Cost > 0.0505 {
+		t.Fatalf("run = %+v, %d answers", rep.Run, len(rep.Answers))
+	}
+}
+
+// Side by side, the calls still stop at the month's cap, to the call.
+func TestParallelCallsStopAtTheCap(t *testing.T) {
+	s := &busySearcher{meet: 1}
+	svc, ws, payload := parallelCheck(t, s, 12, 7)
+	if err := svc.RunCheck(context.Background(), payload); err != nil {
+		t.Fatal(err)
+	}
+	rep, _ := svc.Report(context.Background(), ws, payload.RunID)
+	if s.calls != 7 || rep.Run.Status != visibilitydomain.RunCapped || len(rep.Answers) != 7 {
+		t.Fatalf("calls = %d, run = %+v, %d answers", s.calls, rep.Run, len(rep.Answers))
+	}
+}
+
+// A call o11 is still working on does not hold the others back: they are
+// kept, and the retry resumes only that one, under the same request.
+func TestPendingCallDoesNotHoldBackTheRest(t *testing.T) {
+	s := &busySearcher{meet: 1, pendingFor: map[string]bool{"question 3?": true}}
+	svc, ws, payload := parallelCheck(t, s, 6, 100)
+	ctx := context.Background()
+	if err := svc.RunCheck(ctx, payload); !errors.Is(err, researchsvc.ErrPending) {
+		t.Fatalf("first attempt = %v, want the pending call to retry", err)
+	}
+	if rep, _ := svc.Report(ctx, ws, payload.RunID); len(rep.Answers) != 5 || rep.Run.Done != 5 {
+		t.Fatalf("after the first attempt: %+v, %d answers", rep.Run, len(rep.Answers))
+	}
+	if err := svc.RunCheck(ctx, payload); err != nil {
+		t.Fatal(err)
+	}
+	rep, _ := svc.Report(ctx, ws, payload.RunID)
+	if rep.Run.Status != visibilitydomain.RunDone || len(rep.Answers) != 6 || s.calls != 7 {
+		t.Fatalf("run = %+v, %d answers, %d calls (want 6 answers and 7 calls)", rep.Run, len(rep.Answers), s.calls)
+	}
+	again := 0
+	for _, n := range s.requests {
+		if n == 2 {
+			again++
+		}
+	}
+	if again != 1 {
+		t.Fatalf("%d requests were asked twice, want only the pending one: %v", again, s.requests)
+	}
 }

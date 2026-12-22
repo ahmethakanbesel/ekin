@@ -17,9 +17,11 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/ahmethakanbesel/ekin/internal/adapter/claude"
 	"github.com/ahmethakanbesel/ekin/internal/adapter/dataforseo"
@@ -513,7 +515,7 @@ func (s *Service) TriggerDue(ctx context.Context) (int, error) {
 }
 
 // RunCheck runs a visibility.run job: each active prompt asked of each
-// model, one call at a time, each answer read and kept. A retried job
+// model, a few calls at a time, each answer read and kept. A retried job
 // skips the calls already made; the month's cap stops it.
 func (s *Service) RunCheck(ctx context.Context, p RunPayload) error {
 	run, err := s.repo.Run(ctx, p.WorkspaceID, p.RunID)
@@ -551,45 +553,78 @@ func (s *Service) RunCheck(ctx context.Context, p RunPayload) error {
 		return err
 	}
 	asker := s.asker(ctx)
-	var (
-		known    Context
-		knownSet bool
-	)
+	var known Context
+	for _, model := range st.Models {
+		if _, paid := dataforseo.Engines[model]; paid {
+			known = s.known(ctx, p.WorkspaceID)
+			break
+		}
+	}
 	ask := func(pr visibilitydomain.Prompt, model string) (openrouter.Answer, error) {
 		if _, paid := dataforseo.Engines[model]; !paid {
 			return asker.Ask(ctx, model, pr.Text)
 		}
-		if !knownSet {
-			known, knownSet = s.known(ctx, p.WorkspaceID), true
-		}
 		return s.searchEngine(ctx, p.WorkspaceID, run.ID, pr, model, known)
 	}
+
+	type call struct {
+		prompt visibilitydomain.Prompt
+		model  string
+	}
+	var todo []call
 	for _, pr := range prompts {
 		if !pr.Active {
 			continue
 		}
 		for _, model := range st.Models {
-			if made[pr.ID.String()+" "+model] {
-				continue
+			if !made[pr.ID.String()+" "+model] {
+				todo = append(todo, call{pr, model})
 			}
-			used, err := s.repo.CallsSince(ctx, p.WorkspaceID, visibilitydomain.MonthStart(s.now()))
-			if err != nil {
-				return err
-			}
-			if used >= st.MonthlyCap {
-				return s.finish(ctx, run, visibilitydomain.RunCapped, fmt.Sprintf("stopped at this month's cap of %d calls", st.MonthlyCap))
-			}
-			ans, askErr := ask(pr, model)
+		}
+	}
+	// The month's cap bounds the calls made, whatever order they finish in.
+	used, err := s.repo.CallsSince(ctx, p.WorkspaceID, visibilitydomain.MonthStart(s.now()))
+	if err != nil {
+		return err
+	}
+	capped := false
+	if room := max(st.MonthlyCap-used, 0); len(todo) > room {
+		todo, capped = todo[:room], true
+	}
+
+	// Calls run side by side: the real search engines take half a minute
+	// each, and a check asks dozens. What the repository sees stays one
+	// write at a time.
+	var (
+		mu        sync.Mutex
+		pending   bool // o11 is still working on a call: the retry resumes it
+		overdrawn bool // the o11 wallet's allowance is spent
+	)
+	var group errgroup.Group
+	group.SetLimit(askConcurrency)
+	for _, c := range todo {
+		mu.Lock()
+		stop := overdrawn
+		mu.Unlock()
+		if stop || ctx.Err() != nil {
+			break
+		}
+		group.Go(func() error {
+			ans, askErr := ask(c.prompt, c.model)
 			if askErr != nil && ctx.Err() != nil {
-				return ctx.Err() // cut short: the retry resumes
+				return nil // cut short: the retry resumes
 			}
-			if errors.Is(askErr, researchsvc.ErrPending) {
-				return askErr // o11 is still working: the retry resumes the same call
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case errors.Is(askErr, researchsvc.ErrPending):
+				pending = true
+				return nil
+			case errors.Is(askErr, usagedomain.ErrBudget):
+				overdrawn = true
+				return nil
 			}
-			if errors.Is(askErr, usagedomain.ErrBudget) {
-				return s.finish(ctx, run, visibilitydomain.RunCapped, "stopped at the o11 wallet's monthly allowance")
-			}
-			a := visibilitydomain.Answer{ID: id.New(), RunID: run.ID, PromptID: pr.ID, Model: model, CreatedAt: s.now()}
+			a := visibilitydomain.Answer{ID: id.New(), RunID: run.ID, PromptID: c.prompt.ID, Model: c.model, CreatedAt: s.now()}
 			if askErr != nil {
 				a.Error = firstN(askErr.Error(), 1000)
 				run.Failed++
@@ -602,16 +637,30 @@ func (s *Service) RunCheck(ctx context.Context, p RunPayload) error {
 			if err := s.repo.PutAnswer(ctx, p.WorkspaceID, a); err != nil {
 				return err
 			}
-			if err := s.repo.SaveRun(ctx, run); err != nil {
-				return err
-			}
-		}
+			return s.repo.SaveRun(ctx, run)
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return err
+	}
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err() // cut short: the retry resumes
+	case pending:
+		return researchsvc.ErrPending // o11 is still working: the retry resumes the same calls
+	case overdrawn:
+		return s.finish(ctx, run, visibilitydomain.RunCapped, "stopped at the o11 wallet's monthly allowance")
+	case capped:
+		return s.finish(ctx, run, visibilitydomain.RunCapped, fmt.Sprintf("stopped at this month's cap of %d calls", st.MonthlyCap))
 	}
 	if run.Done == 0 && run.Failed > 0 {
 		return s.finish(ctx, run, visibilitydomain.RunFailed, "every call failed; see the answers for why")
 	}
 	return s.finish(ctx, run, visibilitydomain.RunDone, "")
 }
+
+// askConcurrency is how many calls of one check are in flight at once.
+const askConcurrency = 5
 
 var requestNamespace = uuid.MustParse("a3b1c6de-5f02-5c4a-8e17-2d9f0b7c1a64")
 
