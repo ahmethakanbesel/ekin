@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { Combobox, Select } from "bits-ui"
+  import type { Snippet } from "svelte"
   import Check from "@lucide/svelte/icons/check"
   import ChevronDown from "@lucide/svelte/icons/chevron-down"
 
@@ -23,6 +24,7 @@
     onblur,
     small = false,
     class: cls = "",
+    item,
   }: {
     value: string
     onpick: (v: string) => void
@@ -38,6 +40,8 @@
     onblur?: () => void
     small?: boolean
     class?: string
+    /** Draws an option its own way, in the list and once chosen. */
+    item?: Snippet<[Option]>
   } = $props()
   let typed = $state("")
   let open = $state(false)
@@ -50,7 +54,7 @@
 </script>
 
 {#snippet row(o: Option, selected: boolean)}
-  <span class="min-w-0 flex-1"><span class="block truncate">{o.text}</span>{#if o.hint}<span class="block text-xs whitespace-normal text-muted">{o.hint}</span>{/if}</span>
+  <span class="min-w-0 flex-1"><span class="block truncate">{#if item}{@render item(o)}{:else}{o.text}{/if}</span>{#if o.hint}<span class="block text-xs whitespace-normal text-muted">{o.hint}</span>{/if}</span>
   <Check class={selected ? "text-blue-ink" : "invisible"} />
 {/snippet}
 
@@ -71,7 +75,7 @@
 {:else}
   <Select.Root type="single" {value} onValueChange={(v) => onpick(v)} onOpenChange={(o) => { if (!o) onblur?.() }} {disabled} items={options.map((o) => ({ value: o.value, label: o.text }))}>
     <Select.Trigger {id} class={["input flex items-center gap-2 text-left", small && "min-h-8 rounded-lg! py-1! text-sm", cls]} aria-label={label ? `${label}: ${current?.text ?? placeholder}` : undefined} aria-invalid={invalid || undefined} aria-describedby={describedby}>
-      <span class={["min-w-0 flex-1 truncate", !current && "text-muted"]}>{current?.text ?? (value || placeholder)}</span>
+      <span class={["min-w-0 flex-1 truncate", !current && "text-muted"]}>{#if current && item}{@render item(current)}{:else}{current?.text ?? (value || placeholder)}{/if}</span>
       <ChevronDown class="text-muted" />
     </Select.Trigger>
     <Select.Portal>

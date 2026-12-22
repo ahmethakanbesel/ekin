@@ -55,11 +55,11 @@ export function fontStack(font: TemplateFont): string {
 }
 
 export function headingStyle(font: TemplateFont) {
-  return { fontFamily: fontStack(font), fontWeight: HEADING_WEIGHT[font] ?? 700 }
+  return `font-family:${fontStack(font)};font-weight:${HEADING_WEIGHT[font] ?? 700}`
 }
 
 export function bodyStyle(font: TemplateFont) {
-  return { fontFamily: fontStack(font), fontWeight: BODY_WEIGHT[font] ?? 400 }
+  return `font-family:${fontStack(font)};font-weight:${BODY_WEIGHT[font] ?? 400}`
 }
 
 // ---- Colours ----
