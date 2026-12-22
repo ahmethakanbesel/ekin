@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +16,48 @@ import (
 	"github.com/ahmethakanbesel/ekin/internal/config"
 	identitydomain "github.com/ahmethakanbesel/ekin/internal/domain/identity/v1"
 )
+
+// EKIN_WEB_DIR swaps the embedded web app for a folder; routes the app
+// handles itself still get its index.html.
+func TestWebDirServesFolder(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	for name, body := range map[string]string{"index.html": "<title>other app</title>", "icon.svg": "<svg/>"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("EKIN_WEB_DIR", dir)
+	t.Setenv("EKIN_DATA_DIR", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := app.New(ctx, cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	router, err := a.Router()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		path, want string
+		status     int
+	}{
+		{"/", "other app", http.StatusOK},
+		{"/w/x/stories", "other app", http.StatusOK},
+		{"/icon.svg", "<svg/>", http.StatusOK},
+		{"/api/v1/nope", "NotFound", http.StatusNotFound},
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+		if rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.want) {
+			t.Errorf("GET %s = %d %q, want %d with %q", tt.path, rec.Code, rec.Body, tt.status, tt.want)
+		}
+	}
+}
 
 // Every API operation is wired to a service: a missing dependency in the
 // composition root panics on the first request, so call one GET per

@@ -24,7 +24,10 @@ type Config struct {
 	HTTPAddr string
 	// PublicURL is the origin browsers use (invitation links, cookie
 	// Secure flag, trusted origin). Defaults to http://<HTTPAddr>.
-	PublicURL      string
+	PublicURL string
+	// WebDir serves a built web app from this folder in place of the
+	// embedded one (web2/dist, say). Empty means the embedded one.
+	WebDir         string
 	DataDir        string
 	DBPath         string
 	MigrateOnStart bool
@@ -199,6 +202,7 @@ func load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		HTTPAddr:       httpAddr,
 		PublicURL:      strings.TrimRight(str("EKIN_PUBLIC_URL", defaultPublicURL(httpAddr)), "/"),
+		WebDir:         str("EKIN_WEB_DIR", ""),
 		DataDir:        dataDir,
 		DBPath:         str("EKIN_DB_PATH", filepath.Join(dataDir, "kurgu.db")),
 		MigrateOnStart: boolean("EKIN_MIGRATE_ON_START", true),

@@ -8,6 +8,7 @@ import (
 
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -427,9 +428,17 @@ func (a *App) Router() (http.Handler, error) {
 		Profiles:    a.settings,
 		System:      systemhandler.New(a.settings, a.cfg.Worker.Profile, a.version, a.checks).OnCredentialsChange(resetChecks),
 		PublicURL:   a.cfg.PublicURL,
-		UI:          web.Dist(),
+		UI:          webUI(a.cfg.WebDir),
 		Log:         a.log,
 	})
+}
+
+// webUI is the built web app in dir, or the embedded one.
+func webUI(dir string) fs.FS {
+	if dir == "" {
+		return web.Dist()
+	}
+	return os.DirFS(dir)
 }
 
 // Serve runs the HTTP API, the web UI and the scheduler until ctx ends.

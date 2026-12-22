@@ -191,6 +191,10 @@ make generate     # regenerate the Go server and TS client from api/openapi.yaml
 Configuration is `EKIN_*` environment variables; see `internal/config/config.go` for
 every setting and its default.
 
+`web2/` is a second dashboard (Svelte) on the same API. Build it with
+`cd web2 && bun install && bun run build`, then start Ekin with `EKIN_WEB_DIR=web2/dist` to
+serve it in place of the embedded one.
+
 ## Processes
 
 | Command | Runs |
