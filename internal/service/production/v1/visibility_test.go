@@ -2,6 +2,7 @@ package production_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,8 +10,10 @@ import (
 
 	"github.com/google/uuid"
 
+	jobdomain "github.com/ahmethakanbesel/ekin/internal/domain/job/v1"
 	pipelinedomain "github.com/ahmethakanbesel/ekin/internal/domain/pipeline/v1"
 	visibilitydomain "github.com/ahmethakanbesel/ekin/internal/domain/visibility/v1"
+	pipelinesvc "github.com/ahmethakanbesel/ekin/internal/service/pipeline/v1"
 	production "github.com/ahmethakanbesel/ekin/internal/service/production/v1"
 	visibilitysvc "github.com/ahmethakanbesel/ekin/internal/service/visibility/v1"
 	"github.com/ahmethakanbesel/ekin/pkg/id"
@@ -68,5 +71,29 @@ func TestVisibilityPipelineAnswersAGap(t *testing.T) {
 	brief, _ := os.ReadFile(filepath.Join(draft.Dir, "BRIEF.md"))
 	if !strings.Contains(string(brief), "Buyers ask AI assistants:") {
 		t.Fatalf("brief lacks the prompt:\n%s", brief)
+	}
+}
+
+// A visibility pipeline with no gap to answer has nothing to do: that is
+// a skipped run with its reason, not a failed one.
+func TestVisibilityPipelineWithoutGapsIsSkipped(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	svc := f.hostWith(func(d *production.Deps) {
+		d.Visibility = &fakeVisibility{covered: map[uuid.UUID]uuid.UUID{}}
+	})
+	article, _ := pipelinedomain.NewArticleSpec(900, nil)
+	outputs, _ := pipelinedomain.NewOutputs(nil, &article, "")
+	source, _ := pipelinedomain.NewVisibilitySource("Guides for small team leads.")
+	p, err := f.pipelines.Create(ctx, f.ws, pipelinedomain.Definition{Name: "Gaps", Language: pipelinedomain.English, Outputs: outputs, Source: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: f.ws, PipelineID: p.ID(), Trigger: "schedule", Count: 1})
+	if !errors.Is(err, jobdomain.ErrSkipped) || errors.Is(err, jobdomain.ErrPermanent) || !strings.Contains(err.Error(), "no visibility gaps") {
+		t.Fatalf("plan = %v; want a skip that says there are no gaps", err)
+	}
+	if list, _, _ := svc.List(ctx, f.ws, production.Filter{}); len(list) != 0 {
+		t.Fatalf("%d stories started without a gap", len(list))
 	}
 }

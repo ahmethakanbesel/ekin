@@ -107,6 +107,19 @@ func Backoff(attempt int) time.Duration {
 // ErrPermanent marks a handler error that retrying cannot fix.
 var ErrPermanent = errors.New("permanent failure")
 
+// ErrSkipped marks a handler outcome that is no failure: there was
+// nothing to do, and the reason is worth showing.
+var ErrSkipped = errors.New("nothing to do")
+
+type skipped struct{ error }
+
+func (s skipped) Is(target error) bool { return target == ErrSkipped }
+func (s skipped) Unwrap() error        { return s.error }
+
+// Skipped wraps err, the reason there was nothing to do, so the job
+// finishes as succeeded and keeps the reason as its note.
+func Skipped(err error) error { return skipped{err} }
+
 // Permanent wraps err so Fail skips the remaining attempts.
 func Permanent(err error) error {
 	return fmt.Errorf("%w: %w", ErrPermanent, err)
@@ -289,6 +302,16 @@ func (j *Job) Succeed(owner string, now time.Time) error {
 	}
 	j.finish(StatusSucceeded, now)
 	j.lastError = ""
+	return nil
+}
+
+// Skip finishes j as succeeded with note, the reason it had nothing to do.
+func (j *Job) Skip(owner, note string, now time.Time) error {
+	if err := j.mustHold(owner); err != nil {
+		return err
+	}
+	j.finish(StatusSucceeded, now)
+	j.lastError = truncate(note, maxErrorLength)
 	return nil
 }
 

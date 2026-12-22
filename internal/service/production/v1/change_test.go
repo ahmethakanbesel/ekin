@@ -414,8 +414,8 @@ func TestRefreshPipelineWithNothingToRefreshSaysSo(t *testing.T) {
 	p, _ := cf.pipelines.Create(ctx, cf.ws, pipelinedomain.Definition{Name: "Refresh", Language: pipelinedomain.Turkish,
 		Outputs: pipelinedomain.NewChangeOutputs(), Source: source})
 	err := svc.PlanRun(ctx, pipelinesvc.RunPayload{WorkspaceID: cf.ws, PipelineID: p.ID(), Trigger: "manual", Count: 1})
-	if err == nil || !errors.Is(err, jobdomain.ErrPermanent) || !strings.Contains(err.Error(), "no open keyword has a page that already targets it") {
-		t.Fatalf("run = %v; want a permanent failure that says why", err)
+	if err == nil || !errors.Is(err, jobdomain.ErrSkipped) || errors.Is(err, jobdomain.ErrPermanent) || !strings.Contains(err.Error(), "no open keyword has a page that already targets it") {
+		t.Fatalf("run = %v; want a skip that says why, not a failure", err)
 	}
 	if list, _, _ := svc.List(ctx, cf.ws, production.Filter{}); len(list) != 0 {
 		t.Fatalf("%d changes for a keyword no page targets", len(list))

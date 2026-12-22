@@ -242,6 +242,10 @@ func (r *Runner) execute(ctx context.Context, j *jobdomain.Job) {
 		log.ErrorContext(finishCtx, "record job outcome", slog.Any("error", cerr))
 		return
 	}
+	if errors.Is(err, jobdomain.ErrSkipped) {
+		log.InfoContext(finishCtx, "job had nothing to do", slog.String("reason", err.Error()), slog.Duration("took", time.Since(started)))
+		return
+	}
 	if err != nil {
 		log.WarnContext(finishCtx, "job failed", slog.Any("error", err), slog.Duration("took", time.Since(started)))
 		return

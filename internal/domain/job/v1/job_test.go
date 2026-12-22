@@ -142,6 +142,24 @@ func TestPermanentFailureSkipsRetries(t *testing.T) {
 	}
 }
 
+func TestSkippedJobSucceedsWithItsReason(t *testing.T) {
+	j := newJob(t, 5)
+	_ = j.Start("w", lease, t0)
+	cause := job.Skipped(errors.New("no gaps"))
+	if !errors.Is(cause, job.ErrSkipped) || errors.Is(cause, job.ErrPermanent) {
+		t.Fatalf("a skip is %v", cause)
+	}
+	if err := j.Skip("w", cause.Error(), t0); err != nil {
+		t.Fatal(err)
+	}
+	if j.Status() != job.StatusSucceeded || j.LastError() != "no gaps" {
+		t.Fatalf("job = %s %q", j.Status(), j.LastError())
+	}
+	if err := newJob(t, 5).Skip("other", "x", t0); err == nil {
+		t.Fatal("a job nobody holds was skipped")
+	}
+}
+
 func TestOnlyTheHolderMayFinish(t *testing.T) {
 	ops := map[string]func(j *job.Job) error{
 		"succeed":   func(j *job.Job) error { return j.Succeed("intruder", t0) },

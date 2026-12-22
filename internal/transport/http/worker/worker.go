@@ -50,6 +50,8 @@ type JobRequest struct {
 	LeaseSeconds int    `json:"leaseSeconds,omitempty"`
 	Error        string `json:"error,omitempty"`
 	Permanent    bool   `json:"permanent,omitempty"`
+	// Skipped is an error that is no failure: nothing was to be done.
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 // DraftFinish is the metadata part of a draft upload.
@@ -212,7 +214,10 @@ func (a *API) complete(w http.ResponseWriter, r *http.Request) error {
 	var cause error
 	if req.Error != "" {
 		cause = errors.New(req.Error)
-		if req.Permanent {
+		switch {
+		case req.Skipped:
+			cause = jobdomain.Skipped(cause)
+		case req.Permanent:
 			cause = jobdomain.Permanent(cause)
 		}
 	}

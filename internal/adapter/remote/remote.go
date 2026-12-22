@@ -124,6 +124,7 @@ func (c *Client) Complete(ctx context.Context, jobID uuid.UUID, _ string, cause 
 	req := workerapi.JobRequest{Owner: c.Owner}
 	if cause != nil {
 		req.Error, req.Permanent = cause.Error(), errors.Is(cause, jobdomain.ErrPermanent)
+		req.Skipped = errors.Is(cause, jobdomain.ErrSkipped)
 	}
 	_, err := c.post(ctx, "/jobs/"+jobID.String()+"/complete", req, nil)
 	return err

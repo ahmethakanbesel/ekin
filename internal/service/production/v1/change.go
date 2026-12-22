@@ -210,7 +210,7 @@ func (s *Service) planFindings(ctx context.Context, p *pipelinedomain.Pipeline, 
 		created++
 	}
 	if created == 0 {
-		return jobdomain.Permanent(errors.New("no open findings to fix: every one is fixed, ignored or taken by a change"))
+		return jobdomain.Skipped(errors.New("no open findings to fix: every one is fixed, ignored or taken by a change"))
 	}
 	s.notify(ctx, Event{WorkspaceID: p.WorkspaceID(), Kind: "run", Title: p.Name(),
 		Detail: fmt.Sprintf("%d new changes in production", created)})
@@ -294,7 +294,7 @@ func (s *Service) planRefresh(ctx context.Context, p *pipelinedomain.Pipeline, o
 		if lookup != nil {
 			return lookup
 		}
-		return jobdomain.Permanent(errors.New("no open keyword has a page that already targets it: crawl the site, or use a pipeline that writes articles"))
+		return jobdomain.Skipped(errors.New("no open keyword has a page that already targets it: crawl the site, or use a pipeline that writes articles"))
 	}
 	created := 0
 	for _, o := range opps {
@@ -330,7 +330,7 @@ func (s *Service) planRefresh(ctx context.Context, p *pipelinedomain.Pipeline, o
 		}
 	}
 	if created == 0 {
-		return jobdomain.Permanent(errors.New("no new changes: every keyword was taken by another run meanwhile"))
+		return jobdomain.Skipped(errors.New("no new changes: every keyword was taken by another run meanwhile"))
 	}
 	s.notify(ctx, Event{WorkspaceID: p.WorkspaceID(), Kind: "run", Title: p.Name(),
 		Detail: fmt.Sprintf("%d pages being improved", created)})

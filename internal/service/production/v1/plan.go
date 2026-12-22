@@ -279,7 +279,7 @@ func (s *Service) PlanRun(ctx context.Context, run pipelinesvc.RunPayload) error
 			return err
 		}
 		if len(gaps) == 0 {
-			return jobdomain.Permanent(errors.New("no visibility gaps: the latest check named the brand for every prompt, or the gaps are covered already"))
+			return jobdomain.Skipped(errors.New("no visibility gaps: the latest check named the brand for every prompt, or the gaps are covered already"))
 		}
 		for _, g := range gaps {
 			req.Windows = append(req.Windows, describeGap(g))
@@ -298,10 +298,10 @@ func (s *Service) PlanRun(ctx context.Context, run pipelinesvc.RunPayload) error
 			return err
 		}
 		if len(opps) == 0 && *skipped > 0 {
-			return jobdomain.Permanent(fmt.Errorf("every open keyword already has a page on the site (%d skipped): improve those with a Pages to improve pipeline, or add new topics", *skipped))
+			return jobdomain.Skipped(fmt.Errorf("every open keyword already has a page on the site (%d skipped): improve those with a Pages to improve pipeline, or add new topics", *skipped))
 		}
 		if len(opps) == 0 {
-			return jobdomain.Permanent(errors.New("no open keyword opportunities: refresh them from OpenSEO or import some"))
+			return jobdomain.Skipped(errors.New("no open keyword opportunities: refresh them from OpenSEO or import some"))
 		}
 		for _, o := range opps {
 			req.Windows = append(req.Windows, describeOpportunity(o))
@@ -374,7 +374,7 @@ func describeOpportunity(o seodomain.Opportunity) string {
 
 func (s *Service) createStories(ctx context.Context, plans []storydomain.Plan, label string) ([]*storydomain.Story, error) {
 	if len(plans) == 0 {
-		return nil, jobdomain.Permanent(errors.New("no new ideas: every candidate repeated an earlier story"))
+		return nil, jobdomain.Skipped(errors.New("no new ideas: every candidate repeated an earlier story"))
 	}
 	var created []*storydomain.Story
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -416,7 +416,7 @@ func (s *Service) createStories(ctx context.Context, plans []storydomain.Plan, l
 		return nil, err
 	}
 	if len(created) == 0 {
-		return nil, jobdomain.Permanent(errors.New("no new stories: every keyword was taken by another run meanwhile"))
+		return nil, jobdomain.Skipped(errors.New("no new stories: every keyword was taken by another run meanwhile"))
 	}
 	s.notify(ctx, Event{WorkspaceID: plans[0].WorkspaceID, Kind: "run", Title: label,
 		Detail: fmt.Sprintf("%d new stories in production", len(created))})

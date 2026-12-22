@@ -601,7 +601,15 @@ function Steps({
                       <Tooltip>
                         <TooltipTrigger
                           render={
-                            <span className="line-clamp-2 cursor-default text-xs break-words text-destructive" />
+                            <span
+                              className={cn(
+                                "line-clamp-2 cursor-default text-xs break-words",
+                                // A succeeded job's note is why it had nothing to do.
+                                job.status === "succeeded"
+                                  ? "text-muted-foreground"
+                                  : "text-destructive"
+                              )}
+                            />
                           }
                         >
                           {job.lastError}

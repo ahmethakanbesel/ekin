@@ -109,11 +109,15 @@ func (s *Service) Heartbeat(ctx context.Context, jobID uuid.UUID, owner string, 
 }
 
 // Complete records the outcome of owner's attempt: success for a nil
-// cause, otherwise a failure that may be retried.
+// cause, a success that keeps its reason for a skipped one (nothing to
+// do), otherwise a failure that may be retried.
 func (s *Service) Complete(ctx context.Context, jobID uuid.UUID, owner string, cause error) error {
 	return s.mutate(ctx, jobID, func(j *jobdomain.Job, now time.Time) error {
 		if cause == nil {
 			return j.Succeed(owner, now)
+		}
+		if errors.Is(cause, jobdomain.ErrSkipped) {
+			return j.Skip(owner, cause.Error(), now)
 		}
 		return j.Fail(owner, cause, now)
 	})

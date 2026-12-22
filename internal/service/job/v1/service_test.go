@@ -24,6 +24,7 @@ func TestOnEndedSettlesJobsThatEndWithoutSucceeding(t *testing.T) {
 		settled   bool
 	}{
 		{name: "succeeded", end: complete(nil), want: jobdomain.StatusSucceeded},
+		{name: "skipped: nothing to do is no failure", end: complete(jobdomain.Skipped(errors.New("no gaps"))), want: jobdomain.StatusSucceeded},
 		{name: "failed, retry left", end: complete(errors.New("transient")), want: jobdomain.StatusQueued},
 		{name: "failed for good", end: complete(jobdomain.Permanent(errors.New("bad input"))), want: jobdomain.StatusFailed, settled: true},
 		{name: "cancelled", end: cancel, want: jobdomain.StatusCancelled, settled: true},
@@ -89,5 +90,24 @@ func expire(t0 time.Time) func(fixture, *jobdomain.Job) error {
 			return apperror.New(apperror.InternalError, "nothing expired")
 		}
 		return err
+	}
+}
+
+// A job with nothing to do succeeds and keeps the reason where a failure
+// would keep its error.
+func TestSkippedJobKeepsItsReason(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	j := f.enqueue(t, jobdomain.QueueIO, "step")
+	if _, err := f.svc.Claim(ctx, []jobdomain.Queue{jobdomain.QueueIO}, []string{"step"}, "w", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	reason := "no visibility gaps: every prompt names the brand"
+	if err := f.svc.Complete(ctx, j.ID(), "w", jobdomain.Skipped(errors.New(reason))); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.svc.Get(ctx, f.ws, j.ID())
+	if got.Status() != jobdomain.StatusSucceeded || got.LastError() != reason {
+		t.Fatalf("job = %s %q; want succeeded with the reason", got.Status(), got.LastError())
 	}
 }
