@@ -155,7 +155,8 @@
     {#await load(page.load)}
       <div class="p-8 lg:p-10"><Skel /></div>
     {:then Page}
-      {#key page.load.toString() + JSON.stringify(page.params.section ? 0 : page.params)}<Page {...page.params} />{/key}
+      <!-- An item keeps its own params while it goes; a key block would hand it the next page's. -->
+      {#each [page.params] as params (page.load.toString() + JSON.stringify(params.section ? 0 : params))}<Page {...params} />{/each}
     {:catch error}
       <div class="mx-auto max-w-xl p-8"><Failed {error} retry={() => location.reload()} /></div>
     {/await}
