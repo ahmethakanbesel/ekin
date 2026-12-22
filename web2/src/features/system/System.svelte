@@ -30,7 +30,7 @@
     {#if status.isPending}<Skel rows={6} />
     {:else if status.isError}<Failed error={status.error} retry={() => status.refetch()} />
     {:else}
-      <ul class="grid gap-x-10 sm:grid-cols-2">
+      <ul class="grid grid-cols-1 gap-x-10 sm:grid-cols-2">
         {#each status.data.checks as c (c.name)}<li class="flex gap-3 border-b border-line py-3"><span class={["mt-0.5", c.ok ? "text-green" : "text-red"]}>{#if c.ok}<Ok aria-label={t.ok} />{:else}<Bad aria-label={t.notOk} />{/if}</span><div class="min-w-0"><p class="font-medium">{c.name}</p>{#if c.detail}<p class="text-sm break-words text-muted">{c.detail}</p>{/if}</div></li>{/each}
       </ul>
     {/if}

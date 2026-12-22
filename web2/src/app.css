@@ -478,7 +478,7 @@
 }
 @layer components {
   .page {
-    max-width: 96rem;
+    max-width: 116rem;
     margin-inline: auto;
     padding: 2.25rem clamp(1.25rem, 3vw, 3rem) 6rem;
   }

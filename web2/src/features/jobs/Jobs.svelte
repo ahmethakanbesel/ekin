@@ -109,7 +109,7 @@
         {const open = $derived(isOpen(q))}
         {const started = $derived(new Date(q.start).toISOString())}
         <section>
-          <div class="relative grid items-center gap-x-5 gap-y-2 py-4 md:grid-cols-[auto_minmax(0,1fr)_7rem_14rem]">
+          <div class="relative grid grid-cols-1 items-center gap-x-5 gap-y-2 py-4 md:grid-cols-[auto_minmax(0,1fr)_7rem_14rem]">
             <button class="grid size-6 place-items-center text-muted after:absolute after:inset-0 max-md:hidden" aria-expanded={open} aria-label={open ? r.collapse(d.title) : r.expand(d.title)} onclick={() => (folds[q.id] = !open)}><Right class={["transition-transform", open && "rotate-90"]} /></button>
             <div class="min-w-0"><p class="truncate font-medium">{#if d.story}<a class="relative hover:underline" href={w.href(`stories/${d.story.id}`)}>{d.title}</a>{:else}{d.title}{/if}{#if d.more}<span class="font-normal text-muted"> {r.more(d.more)}</span>{/if}</p><p class="truncate text-sm text-muted">{d.origin} · {r.steps(q.steps.length)} · <span title={formatDateTime(started, w.ws.timezone)}>{formatRelative(started, at)}</span></p></div>
             <div><Badge text={t.status[q.status]} tone={jobTone(q.status)} busy={q.status === "running"} /></div>
@@ -117,10 +117,10 @@
               <div class="flex h-2 overflow-hidden rounded-full bg-fill" role="img" aria-label={parts(q).map((p) => `${t.phase[p.b]} ${formatSpan(p.n)}`).join(", ")}>{#each parts(q) as p (p.b)}<span class={fill(p.b)} style="width:{share(p.n, q)}" title="{t.phase[p.b]}: {formatSpan(p.n)}"></span>{/each}</div>
               <p class="num mt-1.5 text-xs text-muted">{formatSpan(q.end - q.start)} · {r.busy(formatSpan(q.busy))}</p>
             </div>
-            <button class="btn btn-quiet btn-sm justify-self-start md:hidden" aria-expanded={open} onclick={() => (folds[q.id] = !open)}>{open ? r.collapse(d.title) : r.expand(d.title)}</button>
+            <button class="btn btn-quiet btn-sm max-w-full min-w-0 justify-self-start md:hidden" aria-expanded={open} onclick={() => (folds[q.id] = !open)}><span class="truncate">{open ? r.collapse(d.title) : r.expand(d.title)}</span></button>
           </div>
           {#if open}
-            <div class="grid gap-x-10 gap-y-6 pb-6 md:pl-11 xl:grid-cols-[17rem_minmax(0,1fr)]" transition:slide={{ duration: ms(260) }}>
+            <div class="grid grid-cols-1 gap-x-10 gap-y-6 pb-6 md:pl-11 xl:grid-cols-[17rem_minmax(0,1fr)]" transition:slide={{ duration: ms(260) }}>
               <figure>
                 <figcaption class="mb-2.5 text-sm text-muted">{r.whereTimeWent}</figcaption>
                 <ul class="grid gap-2 text-sm">{#each parts(q).toSorted((a, b) => b.n - a.n) as p (p.b)}<li><p class="flex justify-between gap-3"><span>{t.phase[p.b]}</span><span class="num text-muted">{formatSpan(p.n)} · {Math.round((p.n / Math.max(1, q.end - q.start)) * 100)}%</span></p><span class={["mt-1 block h-1.5 min-w-0.5 rounded-full", fill(p.b)]} style="width:{share(p.n, q)}"></span></li>{/each}</ul>

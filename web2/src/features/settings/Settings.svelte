@@ -35,7 +35,7 @@
   )
 </script>
 
-<div class="page grid gap-x-12 gap-y-6 lg:grid-cols-[11rem_minmax(0,1fr)] 2xl:grid-cols-[13rem_minmax(0,1fr)]">
+<div class="page max-w-[88rem]! grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-[11rem_minmax(0,1fr)] 2xl:grid-cols-[13rem_minmax(0,1fr)]">
   <div class="lg:sticky lg:top-9 lg:self-start">
     <p class="mb-3 text-[1.0625rem] font-semibold">{t.title}</p>
     <nav aria-label={t.sectionsLabel} class="scroll -mx-1 p-1 [scrollbar-width:none]">
