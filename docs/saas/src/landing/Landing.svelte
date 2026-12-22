@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Accordion } from "bits-ui";
-  import Plus from "@lucide/svelte/icons/plus";
   import Mark from "../ui/Mark.svelte";
   import SiteField from "../ui/SiteField.svelte";
   import Segmented from "../ui/Segmented.svelte";
@@ -9,10 +8,10 @@
   import Week from "../app/Week.svelte";
   import Answers from "../app/Answers.svelte";
   import Life from "./Life.svelte";
+  import Field from "../ui/Field.svelte";
   import { go } from "../router.svelte";
-  import { request } from "../store.svelte";
+  import { decide, request } from "../store.svelte";
 
-  let y = $state(0);
   let fixed = $state<"before" | "after">("before");
   const jump = (id: string) => (e: MouseEvent) => {
     e.preventDefault();
@@ -27,132 +26,185 @@
   ];
 </script>
 
-<svelte:window bind:scrollY={y} />
-
-<header class={["head", { stuck: y > 12 }]}>
-  <div class="wrap flex h-16 items-center gap-1">
-    <a href="#/" class="mr-auto flex items-center gap-2 text-xl font-bold tracking-[-0.02em]"><Mark size={28} />Ekin</a>
-    <nav class="hidden gap-1 md:flex" aria-label="Page">
-      {#each [["how", "How it works"], ["site", "Site fixes"], ["answers", "AI answers"], ["questions", "Questions"]] as [id, label]}<a class="btn btn-ghost !font-medium" href="#{id}" onclick={jump(id!)}>{label}</a>{/each}
-    </nav>
-    <button class="btn btn-plain ml-2" onclick={() => go("app/today")}>Open the demo</button>
-  </div>
-</header>
-
 <main>
-  <section class="hero pt-12 text-center md:pt-16" aria-labelledby="hero-title">
-    <div class="wrap">
-      <h1 id="hero-title" class="rise mx-auto max-w-[920px] text-[clamp(2.4rem,5.6vw,4.5rem)] leading-[1.02] tracking-[-0.035em]">Your site keeps growing. You approve every piece.</h1>
-      <p class="rise lede mx-auto mt-5 mb-7" style:--d="60ms">Ekin drafts videos, articles and site fixes on a schedule, then holds each one for your review.</p>
-      <div class="rise flex justify-center" style:--d="120ms"><SiteField id="site-hero" named /></div>
+  <section class="hero" aria-labelledby="hero-title">
+    <header class="wrap relative z-2 flex h-18 items-center gap-6">
+      <a href="#/" class="mr-auto flex items-center gap-1.5 font-tall text-4xl leading-none font-extrabold"><Mark size={36} />Ekin</a>
+      <nav class="hidden gap-6 text-lg font-bold md:flex" aria-label="Page">
+        {#each [["how", "How it grows"], ["site", "Site fixes"], ["answers", "AI answers"], ["questions", "Questions"]] as [id, label]}<a class="link" href="#{id}" onclick={jump(id!)}>{label}</a>{/each}
+      </nav>
+      <button class="btn btn-soil" onclick={() => go("app/today")}>Open the demo</button>
+    </header>
+
+    <div class="soil" aria-hidden="true"></div>
+    <div class="wrap scene">
+      <h1 id="hero-title">Nothing crosses the line without you.</h1>
+      <div class="offer on-soil">
+        <p>Ekin drafts videos, articles and site fixes on a schedule. Each one stops at this line until you approve it.</p>
+        <SiteField id="site-hero" />
+      </div>
+      <div class="plot"><Field act={(p) => decide(p, "Ready")} verb="Approve" most={5} /></div>
     </div>
-    <div class="window rise" style:--d="200ms"><Shell embedded /></div>
-    <p class="wrap mt-4 text-sm text-muted">This is the working product with sample drafts. Approve one.</p>
+  </section>
+
+  <section class="desk" aria-labelledby="desk-title">
+    <div class="wrap pt-20 pb-10 md:pt-28">
+      <h2 id="desk-title" class="display">Look closely, then decide.</h2>
+      <p class="lede mt-4">This is the app, running here on sample drafts. Play the video, pin a note to a second, send it back or let it through.</p>
+    </div>
+    <div class="window"><Shell embedded /></div>
   </section>
 
   <Life />
 
-  <section id="site" class="wrap py-20 md:py-28" aria-labelledby="site-title">
-    <div class="grid items-center gap-10 md:grid-cols-[1.15fr_1fr] md:gap-16">
-      <div class="card order-2 p-6 md:order-1 md:p-9">
-        <div class="mb-7 flex items-center justify-between gap-3"><span class="font-semibold">In search results</span><Segmented bind:value={fixed} label="Search results" options={[{ id: "before", label: "Before" }, { id: "after", label: "After the fix" }]} /></div>
-        <Results fixed={fixed === "after"} />
+  <section id="site" class="bg-leaf" aria-labelledby="site-title">
+    <div class="wrap grid grid-cols-1 items-end gap-10 py-20 md:grid-cols-[1fr_1.15fr] md:gap-16 md:py-28">
+      <div>
+        <h2 id="site-title" class="display">It weeds the site, too.</h2>
+        <p class="mt-5 max-w-[46ch] text-xl">Ekin crawls your pages, finds what holds them back and writes the fix as a change to your code. You read the difference and approve the pull request.</p>
       </div>
-      <div class="order-1 md:order-2">
-        <h2 id="site-title" class="display">It mends the site while it fills it.</h2>
-        <p class="lede mt-5">Ekin crawls your pages, finds what holds them back and writes the fix as a change to your code. You read the difference and approve the pull request.</p>
+      <div class="rounded-[0_72px_0_0] bg-surface p-6 md:p-10">
+        <div class="mb-7 flex flex-wrap items-end justify-between gap-3 pr-8"><span class="text-lg font-bold">In search results</span><Segmented bind:value={fixed} label="Search results" options={[{ id: "before", label: "Before" }, { id: "after", label: "After the fix" }]} /></div>
+        <Results fixed={fixed === "after"} />
       </div>
     </div>
   </section>
 
   <section class="wrap py-20 md:py-28" aria-labelledby="week-title">
-    <h2 id="week-title" class="display max-w-[16ch]">Set the rhythm once.</h2>
-    <p class="lede mt-5 mb-10">Each pipeline has a subject, a format and a time. Pause one and its week clears. Turn it back on and it picks up where it left off.</p>
-    <div class="card overflow-hidden"><Week /></div>
+    <h2 id="week-title" class="display">Plant once. Harvest weekly.</h2>
+    <p class="lede mt-4 mb-10">Each pipeline has a subject, a format and a time. Pause one and its slots turn to outlines. Run it again and they fill back in.</p>
+    <Week />
   </section>
 
-  <section id="answers" class="py-20 md:py-28" aria-labelledby="answers-title">
-    <div class="wrap">
-      <div class="mb-10 grid items-end gap-5 md:grid-cols-2 md:gap-16">
-        <h2 id="answers-title" class="display">Find the questions that leave you out.</h2>
-        <p class="lede">Ekin asks several AI models what your buyers would ask, and records where you are named. The gaps become the next drafts.</p>
-      </div>
-      <div class="card overflow-hidden">
-        <Answers act={(p) => { request(p, "Article"); }} />
-      </div>
-      <p class="mt-4 text-sm text-muted">Sample questions and results.</p>
+  <section id="answers" class="on-soil bg-soil text-white" aria-labelledby="answers-title">
+    <div class="wrap py-20 md:py-28">
+      <h2 id="answers-title" class="display max-w-[14ch]">Find the bare patches.</h2>
+      <p class="mt-4 mb-10 max-w-[52ch] text-xl text-leaf">Ekin asks several AI models what your buyers would ask, and records where you are named. The gaps become the next drafts.</p>
+      <div style:--head="var(--color-leaf)" style:--head-ink="var(--color-ink)" class="overflow-hidden rounded-[0_72px_0_0] bg-surface text-ink"><Answers act={(p) => request(p, "Article")} /></div>
+      <p class="mt-4 text-leaf">Sample questions and results.</p>
     </div>
   </section>
 
-  <section id="questions" class="wrap grid gap-8 py-20 md:grid-cols-[1fr_1.5fr] md:gap-16 md:py-28" aria-labelledby="questions-title">
+  <section id="questions" class="wrap grid grid-cols-1 gap-8 py-20 md:grid-cols-[1fr_1.5fr] md:gap-16 md:py-28" aria-labelledby="questions-title">
     <h2 id="questions-title" class="display">Before you hand it your site</h2>
-    <Accordion.Root type="single" value="0" class="border-t border-line">
+    <Accordion.Root type="single" value="0">
       {#each questions as { q, a }, i}
-        <Accordion.Item value={String(i)} class="border-b border-line">
+        <Accordion.Item value={String(i)} class="border-b-2 border-soil">
           <Accordion.Header level={3}>
-            <Accordion.Trigger class="faq flex w-full items-center justify-between gap-4 py-4.5 text-left text-lg font-semibold">{q}<Plus class="text-muted" /></Accordion.Trigger>
+            <Accordion.Trigger class="faq w-full py-3.5 pr-8 pl-4 text-left font-tall text-[28px] leading-none font-extrabold">{q}</Accordion.Trigger>
           </Accordion.Header>
-          <Accordion.Content class="fold overflow-hidden"><p class="max-w-[58ch] pb-6 text-base text-muted">{a}</p></Accordion.Content>
+          <Accordion.Content class="fold overflow-hidden"><p class="max-w-[58ch] px-4 pt-3 pb-6 text-lg">{a}</p></Accordion.Content>
         </Accordion.Item>
       {/each}
     </Accordion.Root>
   </section>
 
-  <section class="bg-blue text-white" aria-labelledby="close-title">
-    <div class="wrap grid grid-cols-1 gap-10 py-20 md:grid-cols-[1.2fr_1fr] md:items-end md:py-28">
-      <h2 id="close-title" class="text-[clamp(2.4rem,5.4vw,4.25rem)] leading-[1.02] tracking-[-0.035em]">Give it your site. Keep the last word.</h2>
-      <div class="flex md:justify-end"><SiteField id="site-close" onblue /></div>
+  <section class="close" aria-labelledby="close-title">
+    <div class="wrap"><h2 id="close-title">Your site, in&nbsp;full&nbsp;growth.</h2></div>
+    <div class="on-soil bg-soil text-white">
+      <div class="wrap grid grid-cols-1 items-center gap-6 py-12 md:grid-cols-2">
+        <SiteField id="site-close" />
+        <p class="max-w-[40ch] text-xl md:justify-self-end">Plant your address. Ekin starts below the line, and you decide what comes up.</p>
+      </div>
+      <footer class="wrap flex flex-wrap items-center justify-between gap-4 pb-8 font-semibold text-leaf">
+        <span class="flex items-center gap-1.5"><Mark size={22} />Ekin</span>
+        <span>Content that keeps growing.</span>
+      </footer>
     </div>
-    <footer class="wrap flex flex-wrap items-center justify-between gap-4 border-t border-white/25 py-6 text-sm">
-      <span class="flex items-center gap-2 font-semibold"><Mark size={20} />Ekin</span>
-      <span>Content that keeps growing.</span>
-    </footer>
   </section>
 </main>
 
 <style>
-  .head {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    border-bottom: 1px solid transparent;
-    transition:
-      background-color 0.3s,
-      border-color 0.3s;
+  .hero {
+    --line: 268px;
+    --foot: 28px;
+    position: relative;
+    background: var(--color-sky);
+    overflow: hidden;
   }
-  .stuck {
+  .soil {
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(var(--line) + var(--foot));
+    background: var(--color-soil);
+    border-top: 5px solid var(--color-need);
+  }
+  .scene {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr calc(var(--line) + var(--foot));
+    column-gap: 48px;
+    height: max(620px, calc(100svh - 72px));
+  }
+  h1 {
+    align-self: end;
+    padding-bottom: 28px;
+    font-size: clamp(3.8rem, 8.6vw, 8.4rem);
+    line-height: 0.82;
+    letter-spacing: -0.015em;
+  }
+  .offer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 22px;
+    padding-bottom: 10px;
+    color: #fff;
+  }
+  .offer p {
+    max-width: 44ch;
+    font-size: 21px;
+    line-height: 1.35;
+  }
+  .plot {
+    grid-area: 1 / 2 / 3 / 3;
+    padding: 12px 0 var(--foot);
+  }
+  .link {
+    padding-block: 4px;
+    background: linear-gradient(var(--color-leaf), var(--color-leaf)) 0 100% / 100% 0% no-repeat;
+    transition: background-size 0.3s var(--grow);
+  }
+  .link:hover {
+    background-size: 100% 100%;
+  }
+  .desk {
     background: var(--color-ground);
-    border-color: var(--color-line);
-  }
-  .rise {
-    animation: rise 0.9s var(--settle) both;
-    animation-delay: var(--d, 0ms);
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      translate: 0 22px;
-    }
   }
   .window {
-    width: min(1200px, 100% - 32px);
-    height: 660px;
-    margin: 48px auto 0;
+    width: min(1280px, 100% - 40px);
+    height: 680px;
+    margin-inline: auto;
     overflow: hidden;
-    text-align: left;
-    background: #fff;
-    border: 1px solid #dcdce5;
-    border-radius: 22px;
-    box-shadow: var(--shadow-window);
+    border-radius: 0 72px 0 0;
+    border-bottom: 5px solid var(--color-need);
+    background: var(--color-sunk);
+    isolation: isolate;
   }
-  :global(.faq svg) {
-    transition: rotate 0.45s var(--spring);
+  .close {
+    background: var(--color-sky);
   }
-  :global(.faq[data-state="open"] svg) {
-    rotate: 45deg;
+  .close h2 {
+    padding-top: 120px;
+    font-size: clamp(4rem, 13.4vw, 12.6rem);
+    line-height: 0.8;
+    letter-spacing: -0.02em;
+    padding-bottom: 0.24em;
+  }
+  :global(.faq) {
+    border-radius: 0 20px 0 0;
+    background: linear-gradient(var(--color-leaf), var(--color-leaf)) 0 100% / 100% 0% no-repeat;
+    transition: background-size 0.4s var(--grow);
+  }
+  :global(.faq:hover) {
+    background-size: 100% 10%;
+  }
+  :global(.faq[data-state="open"]) {
+    background-size: 100% 100%;
   }
   :global(.fold[data-state="open"]) {
-    animation: unfold 0.42s var(--settle);
+    animation: unfold 0.42s var(--grow);
   }
   :global(.fold[data-state="closed"]) {
     animation: unfold 0.24s ease-in reverse;
@@ -160,10 +212,44 @@
   @keyframes -global-unfold {
     from {
       height: 0;
-      opacity: 0;
     }
     to {
       height: var(--bits-accordion-content-height);
+    }
+  }
+  @media (max-width: 860px) {
+    .hero {
+      --line: 210px;
+      --foot: 16px;
+    }
+    .soil {
+      height: calc(var(--line) + var(--foot) + 262px);
+    }
+    .scene {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 420px auto;
+      height: auto;
+    }
+    h1 {
+      padding-block: 20px 24px;
+    }
+    .plot {
+      grid-area: 2 / 1;
+      padding: 0;
+    }
+    .plot :global(li:nth-child(n + 5)) {
+      display: none;
+    }
+    .plot :global(.stand) {
+      --n: 4 !important;
+    }
+    .offer {
+      grid-area: 3 / 1;
+      height: 278px;
+      padding: 0;
+    }
+    .offer p {
+      font-size: 18px;
     }
   }
 </style>

@@ -10,11 +10,11 @@
 </script>
 
 <div class="text-left">
-  <div class="cols px-5 py-3 text-[13px] text-muted max-sm:!hidden"><span>Question</span>{#each models as m}<span class="text-center">{m}</span>{/each}<span></span></div>
+  <div class="cols head px-5 py-3 font-bold max-sm:!hidden"><span>Question</span>{#each models as m}<span class="text-center">{m}</span>{/each}<span></span></div>
   {#each prompts as p, i}
-    <div class="border-t border-line max-sm:first:border-t-0">
-      <button class="cols group w-full px-5 py-3.5 text-left transition-colors hover:bg-ground" aria-expanded={open === i} onclick={() => (open = open === i ? -1 : i)}>
-        <span class="font-semibold">{p.text}<span class="block text-[13px] font-normal text-muted sm:hidden">Named by {heard(p.cited)} of {models.length}</span></span>
+    <div class="border-b border-line">
+      <button class="cols group w-full px-5 py-3.5 text-left transition-colors hover:bg-sunk" aria-expanded={open === i} onclick={() => (open = open === i ? -1 : i)}>
+        <span class="text-lg leading-snug font-bold">{p.text}<span class="block text-[15px] font-normal text-muted sm:hidden">Named by {heard(p.cited)} of {models.length}</span></span>
         {#each p.cited as c, m}
           <span class="grid place-items-center max-sm:!hidden">
             <span class={["cell", c === 1 && "first", c > 1 && "named"]} style:--d="{(i + m) * 35}ms">{c ? (c === 1 ? "1st" : c === 2 ? "2nd" : "3rd") : "No"}</span>
@@ -49,24 +49,25 @@
       grid-template-columns: 1fr 18px;
     }
   }
+  .head {
+    background: var(--head, var(--color-soil));
+    color: var(--head-ink, #fff);
+  }
   .cell {
     width: 100%;
-    padding-block: 5px;
-    border-radius: 8px;
-    background: var(--color-sunk);
-    color: var(--color-muted);
+    padding-block: 6px;
+    border-radius: 0 10px 0 0;
     text-align: center;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-muted);
   }
   .named {
-    background: #cfdbfd;
-    color: #1c3a9c;
-    font-weight: 600;
+    background: var(--color-leaf);
+    color: var(--color-ink);
   }
   .first {
-    background: var(--color-blue);
+    background: var(--color-soil);
     color: #fff;
-    font-weight: 600;
   }
 </style>

@@ -60,7 +60,7 @@
       <circle cx="800" cy="240" r="44" fill="#ffe5d2" />
     {:else}
       <rect width="1600" height="900" fill="#0c5a5c" />
-      {#each [[560, 420, 3.1, "#f6a58c"], [840, 330, 4.6, "#ff7a62"], [1090, 470, 2.7, "#ffd0bd"]] as [x, y, s, c], i}
+      {#each [[500, 440, 3.1, "#f6a58c"], [800, 330, 4.6, "#ff7a62"], [1090, 470, 2.7, "#ffd0bd"]] as [x, y, s, c], i}
         <path d={heart} fill={c as string} transform="translate({x} {y}) scale({(s as number) * (1 + 0.06 * Math.sin(t * 60 + i))})" />
       {/each}
     {/if}
@@ -87,22 +87,22 @@
     max-width: 50cqw;
     color: #fff;
     text-align: left;
-    font-weight: 700;
-    font-size: max(12px, 6cqw);
-    line-height: 1.02;
-    letter-spacing: -0.03em;
+    font-family: var(--font-tall);
+    font-weight: 800;
+    font-size: max(14px, 9cqw);
+    line-height: 0.9;
     text-wrap: balance;
   }
   .subject {
     transform-box: view-box;
-    transition: translate 0.9s var(--settle);
+    transition: translate 0.9s var(--grow);
   }
   @container (aspect-ratio < 1) {
     .title {
       left: 8cqw;
       bottom: 10cqw;
       max-width: 84cqw;
-      font-size: 11cqw;
+      font-size: 17cqw;
     }
   }
   .title.light {

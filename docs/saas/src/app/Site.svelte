@@ -15,26 +15,26 @@
 </script>
 
 <div class="page">
-  <h1 class="text-2xl">Site</h1>
+  <h1 class="t1">Site</h1>
   <p class="mt-1 mb-6 text-muted">What the last crawl of {site.host} found. A finding closes only when the next crawl confirms it.</p>
-  <div class="overflow-x-auto rounded-2xl border border-line bg-surface">
-    <table class="w-full min-w-[520px] text-left">
-      <thead class="text-[13px] text-muted"><tr><th class="px-5 py-3 font-medium">Finding</th><th class="font-medium">Where</th><th class="font-medium">Severity</th><th class="pr-5 font-medium">State</th></tr></thead>
+  <div class="overflow-x-auto rounded-[0_40px_0_0] bg-surface">
+    <table class="w-full text-left">
+      <thead class="bg-soil text-white"><tr><th class="px-5 py-3 font-bold">Finding</th><th class="hidden font-bold @2xl:table-cell">Where</th><th class="hidden font-bold @2xl:table-cell">Severity</th><th class="pr-5 font-bold">State</th></tr></thead>
       <tbody>
         {#each findings as f}
           <tr class="border-t border-line">
-            <td class="px-5 py-3 font-semibold">{f.text}</td>
-            <td class="text-muted">{f.where}</td>
-            <td class={f.level === "High" ? "font-semibold text-red" : "text-muted"}>{f.level}</td>
-            <td class="pr-5">{#if f.state === "Fix in review"}<button class="font-semibold text-blue underline-offset-4 hover:underline" onclick={() => open("titles")}>{f.state}</button>{:else}{f.state}{/if}</td>
+            <td class="px-5 py-3 font-semibold">{f.text}<span class="block text-[15px] font-normal text-muted @2xl:hidden">{f.where}, {f.level.toLowerCase()} severity</span></td>
+            <td class="hidden text-muted @2xl:table-cell">{f.where}</td>
+            <td class={["hidden @2xl:table-cell", f.level === "High" ? "font-bold text-red" : "text-muted"]}>{f.level}</td>
+            <td class="pr-5">{#if f.state === "Fix in review"}<button class="bg-need px-2 py-0.5 font-bold hover:bg-need-deep" onclick={() => open("titles")}>{f.state}</button>{:else}{f.state}{/if}</td>
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
   <div class="mt-9 mb-4 flex flex-wrap items-center justify-between gap-3">
-    <h2 class="text-lg">How the title fix reads in search</h2>
+    <h2 class="t2">How the title fix reads in search</h2>
     <Segmented bind:value={view} label="Search preview" options={[{ id: "before", label: "Before" }, { id: "after", label: "After" }]} />
   </div>
-  <div class="rounded-2xl border border-line bg-surface p-6"><Results fixed={view === "after"} /></div>
+  <div class="rounded-[0_40px_0_0] bg-surface p-6"><Results fixed={view === "after"} /></div>
 </div>

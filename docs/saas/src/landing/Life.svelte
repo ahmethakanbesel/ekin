@@ -1,14 +1,13 @@
 <script lang="ts">
   // One piece, followed from idea to published. Scrolling moves it along; the steps are also buttons.
   import Art from "../ui/Art.svelte";
-  import Check from "@lucide/svelte/icons/check";
   import { prefersReducedMotion } from "svelte/motion";
 
   const steps = [
     { name: "You plant an idea", text: "A sentence, a document from your knowledge base, or a search question your buyers ask." },
     { name: "Ekin drafts it", text: "It writes the script, records the voice and renders the video, on the schedule you set." },
-    { name: "It waits for you", text: "Watch it, pin a note to the second that bothers you, or approve it. Nothing moves until you do." },
-    { name: "One piece becomes several", text: "The video goes to YouTube. The article beside it goes to your repository, and Shorts are cut from the same recording." },
+    { name: "It stops at the line", text: "Watch it, pin a note to the second that bothers you, or approve it. Nothing moves until you do." },
+    { name: "It crosses, and branches", text: "The video goes to YouTube. The article beside it goes to your repository, and Shorts are cut from the same recording." },
   ];
   let section: HTMLElement;
   let at = $state(0);
@@ -30,30 +29,30 @@
   <div class="stick">
     <div class="wrap grid items-center gap-6 md:grid-cols-[1fr_1.25fr] md:gap-16">
       <div>
-        <h2 id="how-title" class="display mb-5 md:mb-8">Follow one idea all the way out.</h2>
+        <h2 id="how-title" class="display mb-5 md:mb-8">Follow one idea up.</h2>
         <ol class="grid">
           {#each steps as s, i}
             <li>
               <button class={["step", { on: at === i }]} onclick={() => jump(i)} aria-current={at === i ? "step" : undefined}>
-                <span class="text-lg font-semibold tracking-[-0.01em]">{s.name}</span>
-                <span class="more"><span class="overflow-hidden"><span class="block max-w-[44ch] pt-1 text-muted">{s.text}</span></span></span>
+                <span class="name">{s.name}</span>
+                <span class="more"><span class="overflow-hidden"><span class="block max-w-[44ch] pt-1.5 pb-1 text-lg leading-snug">{s.text}</span></span></span>
               </button>
             </li>
           {/each}
         </ol>
       </div>
       <div class="stage" data-at={at} aria-hidden="true">
-        <div class="note"><span class="block text-[13px] text-muted">New idea</span>Why do we put off the things we care about?</div>
+        <div class="stem"></div>
+        <div class="note">Why do we put off the things we care about?</div>
         <div class="short s1"><Art art={0} t={0.35} class="h-full" /></div>
         <div class="short s2"><Art art={0} t={0.7} class="h-full" /></div>
         <div class="video">
           <Art art={0} t={at * 0.22} title="Why your brain loves “later”" class="h-full" />
           <div class="blank">
-            <p class="flex items-center gap-2 text-blue"><span class="spinner"></span>Writing the script</p>
+            <p class="flex items-center gap-2"><span class="growing"></span>Writing the script</p>
             {#each ["Let’s start with a confession: this video was supposed to be finished last Tuesday.", "When a task feels boring or threatening, your brain looks for relief now.", "We picture our future selves almost like strangers."] as l, i}<p class="typed" style:--i={i}>{l}</p>{/each}
           </div>
           <div class="pin"><span></span><p>Open on the confession line</p></div>
-          <div class="ok"><Check strokeWidth={3} /></div>
         </div>
         <div class="sheet">
           <strong>Why your brain loves “later”</strong>
@@ -66,7 +65,8 @@
 
 <style>
   .life {
-    height: 330vh;
+    height: 340vh;
+    background: var(--color-ground);
   }
   .stick {
     position: sticky;
@@ -75,69 +75,83 @@
     height: 100svh;
     display: grid;
     align-items: center;
-    padding-top: 56px;
+    padding-top: 60px;
     overflow: clip;
   }
   .step {
     width: 100%;
-    padding: 11px 0;
+    padding: 9px 16px 9px;
     text-align: left;
-    color: var(--color-muted);
-    transition: color 0.3s;
+    border-radius: 0 24px 0 0;
+    background: linear-gradient(var(--color-leaf), var(--color-leaf)) 0 100% / 100% 0% no-repeat;
+    border-bottom: 2px solid var(--color-soil);
+    transition: background-size 0.5s var(--grow);
   }
-  .step:hover,
+  .step:hover {
+    background-size: 100% 8%;
+  }
   .step.on {
-    color: var(--color-ink);
+    background-size: 100% 100%;
+  }
+  .name {
+    font-family: var(--font-tall);
+    font-weight: 800;
+    font-size: clamp(24px, 2.5vw, 32px);
+    line-height: 1;
   }
   .more {
     display: grid;
     grid-template-rows: 0fr;
-    opacity: 0;
-    transition:
-      grid-template-rows 0.55s var(--settle),
-      opacity 0.3s;
+    transition: grid-template-rows 0.55s var(--grow);
   }
   .on .more {
     grid-template-rows: 1fr;
-    opacity: 1;
   }
+  /* The same line as everywhere: soil to 46%, sky above. */
   .stage {
     position: relative;
-    aspect-ratio: 1.12;
-    border-radius: 28px;
-    background: #e3e9fa;
+    height: min(78svh, 700px);
+    border-radius: 0 110px 0 0;
+    background: linear-gradient(var(--color-sky) 0 54%, var(--color-need) 54% calc(54% + 4px), var(--color-soil) calc(54% + 4px));
     overflow: hidden;
     container-type: inline-size;
   }
   .stage > * {
     position: absolute;
     transition:
-      translate 0.9s var(--settle),
-      scale 0.9s var(--settle),
-      rotate 0.9s var(--settle),
-      opacity 0.4s;
+      top 0.95s var(--grow),
+      height 0.95s var(--grow),
+      width 0.95s var(--grow),
+      left 0.95s var(--grow),
+      clip-path 0.8s var(--grow);
+  }
+  .stem {
+    left: 28.5%;
+    width: 4px;
+    top: 100%;
+    height: 60%;
+    background: var(--color-leaf);
   }
   .note {
-    left: 18%;
-    top: 34%;
-    width: 64%;
-    padding: 5cqw;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: var(--shadow-float);
-    font-size: max(15px, 4cqw);
-    font-weight: 600;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
+    left: 24%;
+    top: 72%;
+    width: 52%;
+    padding: 3.5cqw;
+    border-radius: 0 28px 0 0;
+    background: var(--color-leaf);
+    font-family: var(--font-tall);
+    font-size: max(20px, 5.6cqw);
+    font-weight: 800;
+    line-height: 0.95;
   }
   .video {
-    left: 10%;
-    top: 25%;
-    width: 80%;
+    left: 14%;
+    top: 58%;
+    width: 72%;
     aspect-ratio: 16/9;
-    border-radius: 18px;
+    border-radius: 0 44px 0 0;
     overflow: hidden;
-    box-shadow: var(--shadow-float);
+    clip-path: inset(0);
   }
   .blank {
     position: absolute;
@@ -145,137 +159,110 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 2.2cqw;
-    padding: 5cqw;
-    background: #fff;
-    font-size: max(11px, 2.7cqw);
-    line-height: 1.35;
-    font-weight: 600;
-    clip-path: inset(0 0 0 0);
-    transition: clip-path 1.1s var(--settle);
+    gap: 2cqw;
+    padding: 4cqw;
+    background: var(--color-surface);
+    font-size: max(12px, 2.7cqw);
+    line-height: 1.3;
+    font-weight: 700;
+    clip-path: inset(0);
+    transition: clip-path 0.8s var(--grow);
   }
   .typed {
-    font-weight: 450;
+    font-weight: 500;
     clip-path: inset(0 100% 0 0);
   }
   .stage:not([data-at="0"]) .typed {
-    clip-path: inset(0 0 0 0);
-    transition: clip-path 1s linear calc(300ms + var(--i) * 700ms);
-  }
-  .pin,
-  .ok {
-    position: absolute;
-    transition:
-      scale 0.6s var(--spring),
-      opacity 0.25s;
+    clip-path: inset(0);
+    transition: clip-path 0.9s linear calc(300ms + var(--i) * 600ms);
   }
   .pin {
-    right: 5%;
-    top: 9%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 13px;
-    border-radius: 12px;
-    background: #fff;
-    font-size: 13px;
-    font-weight: 600;
-    transform-origin: 100% 0;
-  }
-  .pin span {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #e08a00;
-  }
-  .ok {
-    right: 5%;
-    top: 9%;
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    background: var(--color-green);
-    color: #fff;
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 10px 16px;
+    background: var(--color-need);
+    border-radius: 0 18px 0 0;
+    font-weight: 700;
+    transition: clip-path 0.5s var(--grow) 0.35s;
   }
   .short {
-    top: 53%;
-    width: 17%;
-    aspect-ratio: 9/16;
-    border-radius: 13px;
+    top: 28%;
+    width: 15%;
+    height: 26%;
+    border-radius: 0 22px 0 0;
     overflow: hidden;
-    box-shadow: var(--shadow-card);
   }
   .s1 {
     left: 8%;
   }
   .s2 {
-    left: 28%;
+    left: 25%;
   }
   .sheet {
-    left: 50%;
-    top: 53%;
-    width: 42%;
-    height: 60%;
-    padding: 4cqw;
-    border-radius: 14px;
-    background: #fff;
-    box-shadow: var(--shadow-card);
-    font-size: max(10px, 2.2cqw);
-    line-height: 1.5;
+    left: 56%;
+    top: 14%;
+    width: 36%;
+    height: 40%;
+    padding: 2.6cqw;
+    border-radius: 0 36px 0 0;
+    background: var(--color-surface);
+    font-size: max(11px, 2cqw);
+    line-height: 1.4;
+    overflow: hidden;
   }
   .sheet strong {
     display: block;
-    margin-bottom: 0.6em;
-    font-size: 1.45em;
-    line-height: 1.12;
-    letter-spacing: -0.02em;
+    margin-bottom: 0.4em;
+    font-family: var(--font-tall);
+    font-weight: 800;
+    font-size: 1.9em;
+    line-height: 0.95;
   }
 
-  /* Idea */
   [data-at="0"] .video {
-    translate: 0 26%;
-    scale: 0.7;
-    opacity: 0;
+    top: 100%;
+    clip-path: inset(100% 0 0 0);
   }
-  /* Draft */
   .stage:not([data-at="0"]) .note {
-    translate: 0 -62cqw;
-    scale: 0.8;
+    clip-path: inset(100% 0 0 0);
   }
   .stage:not([data-at="0"], [data-at="1"]) .blank {
-    clip-path: inset(0 0 0 100%);
+    clip-path: inset(0 0 100% 0);
   }
-  /* Review */
-  .stage:not([data-at="2"]) .pin,
-  .stage:not([data-at="3"]) .ok {
-    scale: 0.3;
-    opacity: 0;
+  .stage:not([data-at="2"]) .pin {
+    clip-path: inset(100% 0 0 0);
   }
-  /* Out */
+  [data-at="2"] .video {
+    top: calc(54% + 4px);
+  }
   [data-at="3"] .video {
-    translate: 0 -34%;
-    scale: 0.86;
+    top: calc(54% - 23cqw);
+    left: 8%;
+    width: 41%;
+  }
+  [data-at="3"] .stem {
+    top: 54%;
   }
   .stage:not([data-at="3"]) .short,
   .stage:not([data-at="3"]) .sheet {
-    scale: 0.6;
-    opacity: 0;
-    translate: 0 -34%;
+    clip-path: inset(100% 0 0 0);
   }
-  [data-at="3"] .s2 {
-    transition-delay: 60ms;
+  [data-at="3"] .short {
+    top: 5%;
+    height: 24%;
+    transition-delay: 0.15s;
   }
   [data-at="3"] .sheet {
-    transition-delay: 120ms;
+    transition-delay: 0.25s;
   }
   @media (max-width: 767px) {
     .stage {
-      aspect-ratio: 1.2;
+      height: 42svh;
+      border-radius: 0 64px 0 0;
     }
     .step {
-      padding: 6px 0;
+      padding: 6px 12px;
     }
   }
 </style>

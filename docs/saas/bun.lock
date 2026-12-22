@@ -5,7 +5,8 @@
     "": {
       "name": "ekin-saas",
       "devDependencies": {
-        "@fontsource-variable/mona-sans": "^5.3.1",
+        "@fontsource-variable/sofia-sans": "^5.3.1",
+        "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
         "@lucide/svelte": "^1.95.0",
         "@sveltejs/vite-plugin-svelte": "^7.4.0",
         "@tailwindcss/vite": "^4.3.5",
@@ -25,7 +26,9 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
-    "@fontsource-variable/mona-sans": ["@fontsource-variable/mona-sans@5.3.1", "", {}, "sha512-pPgji4uOmY32JI9zfn8C0mo/l6M0BohPoUkBzE7ZjrkEogAOYzNEBTCBNOnz7Jk2I+qtypDtuYIID+AQ34H87Q=="],
+    "@fontsource-variable/sofia-sans": ["@fontsource-variable/sofia-sans@5.3.1", "", {}, "sha512-qjgEQNQ1HWPF43WRbzQ76zElXdy1wOmQTOE/yVR1Ako+O+NFp0cVZcEW6yUqsrSkrmkYHgniJI/ijTKZw9uQsQ=="],
+
+    "@fontsource-variable/sofia-sans-extra-condensed": ["@fontsource-variable/sofia-sans-extra-condensed@5.3.1", "", {}, "sha512-+JhyCYCVBTiDXlJFJtPqPlYyGkPWoSfdhKoJn0gHbVdDLvnBlIbbZ8ub2VscyFbbIjjpPmw6iS2oSsBQQTfKxQ=="],
 
     "@internationalized/date": ["@internationalized/date@3.12.4", "", { "dependencies": { "@swc/helpers": "^0.5.0" } }, "sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ=="],
 

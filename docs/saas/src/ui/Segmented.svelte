@@ -7,57 +7,34 @@
     options,
     label,
   }: { value: T; options: { id: T; label: string; count?: number }[]; label: string } = $props();
-
-  let pill = $state({ x: 0, w: 0 });
-  let ready = $state(false);
-  function track(node: HTMLElement) {
-    const measure = () => {
-      const on = node.querySelector<HTMLElement>("[data-state=checked]");
-      if (on) pill = { x: on.offsetLeft, w: on.offsetWidth };
-    };
-    const watch = new ResizeObserver(measure);
-    watch.observe(node);
-    for (const item of node.querySelectorAll("[role=radio]")) watch.observe(item);
-    const states = new MutationObserver(measure);
-    states.observe(node, { subtree: true, attributeFilter: ["data-state"] });
-    measure();
-    requestAnimationFrame(() => (ready = true));
-    return () => {
-      watch.disconnect();
-      states.disconnect();
-    };
-  }
 </script>
 
-<div class="relative w-fit max-w-full rounded-xl bg-[#e9e9ef] p-[3px]" {@attach track}>
-  <span class={["pill", { ready }]} style:width="{pill.w}px" style:translate="{pill.x}px 0" aria-hidden="true"></span>
-  <RadioGroup.Root {value} onValueChange={(v) => (value = v as T)} orientation="horizontal" aria-label={label} class="flex">
-    {#each options as o (o.id)}
-      <RadioGroup.Item
-        value={o.id}
-        class="relative flex h-8 items-center gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold text-muted transition-colors hover:text-ink data-[state=checked]:text-ink"
-      >
-        {o.label}{#if o.count !== undefined}<span class="font-medium text-muted"><Count value={o.count} /></span>{/if}
-      </RadioGroup.Item>
-    {/each}
-  </RadioGroup.Root>
-</div>
+<RadioGroup.Root {value} onValueChange={(v) => (value = v as T)} orientation="horizontal" aria-label={label} class="flex border-b-[3px] border-soil">
+  {#each options as o (o.id)}
+    <RadioGroup.Item value={o.id} class="choice">
+      {o.label}{#if o.count !== undefined}&nbsp;<Count value={o.count} />{/if}
+    </RadioGroup.Item>
+  {/each}
+</RadioGroup.Root>
 
 <style>
-  .pill {
-    position: absolute;
-    left: 0;
-    top: 3px;
-    height: 32px;
-    border-radius: 9px;
-    background: #fff;
-    box-shadow:
-      0 1px 2px rgb(26 26 60 / 0.12),
-      0 2px 6px rgb(26 26 60 / 0.06);
-  }
-  .pill.ready {
+  :global(.choice) {
+    height: 34px;
+    padding-inline: 11px;
+    border-radius: 0 10px 0 0;
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+    background: linear-gradient(var(--color-soil), var(--color-soil)) 0 100% / 100% 0% no-repeat;
     transition:
-      translate 0.5s var(--spring),
-      width 0.5s var(--spring);
+      background-size 0.36s var(--grow),
+      color 0.16s;
+  }
+  :global(.choice:hover) {
+    background-size: 100% 12%;
+  }
+  :global(.choice[data-state="checked"]) {
+    background-size: 100% 100%;
+    color: #fff;
   }
 </style>

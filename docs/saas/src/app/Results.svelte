@@ -8,12 +8,12 @@
 <ul class="grid gap-5">
   {#each posts as post, i}
     <li>
-      <span class="block text-[13px] text-muted">northwind.example › blog</span>
-      <span class="roll text-lg font-semibold text-blue-deep" style:--i={i}>
+      <span class="block text-[15px] text-muted">northwind.example › blog</span>
+      <span class="roll text-[22px] font-bold" style:--i={i}>
         <span class={{ off: fixed }} aria-hidden={fixed}>Blog</span>
         <span class={["new", { on: fixed }]} aria-hidden={!fixed}>{post} | Northwind</span>
       </span>
-      <span class="roll text-sm text-muted" style:--i={i + 0.5}>
+      <span class="roll text-base text-muted" style:--i={i + 0.5}>
         <span class={{ off: fixed }} aria-hidden={fixed}>No description set.</span>
         <span class={["new", { on: fixed }]} aria-hidden={!fixed}>{about[i]}</span>
       </span>
@@ -33,7 +33,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     transition:
-      translate 0.6s var(--settle),
+      translate 0.6s var(--grow),
       opacity 0.3s;
     transition-delay: calc(var(--i) * 70ms);
   }

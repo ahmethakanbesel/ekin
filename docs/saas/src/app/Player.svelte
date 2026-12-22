@@ -34,7 +34,7 @@
   }
 </script>
 
-<div class={["overflow-hidden rounded-2xl bg-[#101018] text-white", tall ? "mx-auto w-[250px]" : "w-full"]}>
+<div class={["on-soil overflow-hidden rounded-[0_40px_0_0] bg-ink text-white", tall ? "mx-auto w-[250px]" : "w-full"]}>
   <button class="group relative block w-full" onclick={toggle} aria-label={playing ? "Pause" : "Play"}>
     <Art art={piece.art} t={time / total} title={time < 3 ? piece.title : undefined} class={tall ? "aspect-[9/16]" : "aspect-video"} />
     {#if time >= 3 && line}
@@ -43,55 +43,48 @@
     <span class={["big", { hide: playing }]}><Play fill="currentColor" /></span>
   </button>
   <div class="flex items-center gap-3 px-3 py-2.5">
-    <button class="grid size-8 place-items-center rounded-lg transition-colors hover:bg-white/12" onclick={toggle} aria-label={playing ? "Pause" : "Play"}>
+    <button class="grid size-9 place-items-center transition-colors hover:bg-soil-2" onclick={toggle} aria-label={playing ? "Pause" : "Play"}>
       {#if playing}<Pause fill="currentColor" class="!size-4" />{:else}<Play fill="currentColor" class="!size-4" />{/if}
     </button>
     <Slider.Root type="single" bind:value={time} max={total} step={0.1} class="group/s relative flex h-6 flex-1 cursor-pointer touch-none items-center">
-      <span class="relative h-1 w-full overflow-hidden rounded-full bg-white/22 transition-[height] duration-200 group-hover/s:h-1.5"><Slider.Range class="absolute h-full bg-white" /></span>
+      <span class="relative h-2 w-full overflow-hidden bg-soil-2"><Slider.Range class="absolute h-full bg-need" /></span>
       {#each piece.notes.filter((n) => n.at !== undefined) as n}
-        <span class="pointer-events-none absolute top-0 size-1.5 -translate-x-1/2 rounded-full bg-[#ffc56b]" style:left="{((n.at ?? 0) / total) * 100}%"></span>
+        <span class="pointer-events-none absolute bottom-1/2 h-3.5 w-[3px] -translate-x-1/2 bg-[#ff9d8a]" style:left="{((n.at ?? 0) / total) * 100}%"></span>
       {/each}
-      <Slider.Thumb index={0} aria-label="Position" class="block size-3.5 rounded-full bg-white shadow transition-[scale] duration-300 hover:scale-125 focus-visible:outline-white" />
+      <Slider.Thumb index={0} aria-label="Position" class="block h-5 w-3 rounded-[0_8px_0_0] bg-need" />
     </Slider.Root>
-    <span class="text-xs whitespace-nowrap tabular-nums text-white/75">{clock(time)}{#if !tall} / {clock(total)}{/if}</span>
+    <span class="text-sm whitespace-nowrap tabular-nums">{clock(time)}{#if !tall} / {clock(total)}{/if}</span>
   </div>
 </div>
 
 <style>
   .big {
     position: absolute;
-    inset: 0;
-    margin: auto;
-    width: 60px;
-    height: 60px;
+    right: 0;
+    bottom: 0;
+    width: 68px;
+    height: 68px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
-    background: rgb(16 16 24 / 0.78);
-    transition:
-      scale 0.45s var(--spring),
-      opacity 0.2s;
-  }
-  .group:hover .big {
-    scale: 1.08;
+    border-radius: 0 26px 0 0;
+    background: var(--color-need);
+    color: var(--color-ink);
+    clip-path: inset(0);
+    transition: clip-path 0.4s var(--grow);
   }
   .big.hide {
-    opacity: 0;
-    scale: 1.35;
+    clip-path: inset(100% 0 0 0);
   }
   .caption {
     position: absolute;
-    inset-inline: 5%;
-    bottom: 5%;
-    margin-inline: auto;
-    width: fit-content;
-    max-width: 90%;
-    padding: 5px 11px;
-    border-radius: 8px;
-    background: rgb(10 10 18 / 0.82);
-    font-size: 13px;
+    left: 0;
+    bottom: 0;
+    max-width: 82%;
+    padding: 9px 16px 8px;
+    border-radius: 0 18px 0 0;
+    background: var(--color-ink);
     font-weight: 600;
-    line-height: 1.35;
-    text-wrap: balance;
+    line-height: 1.3;
+    text-align: left;
   }
 </style>

@@ -1,10 +1,8 @@
 <script lang="ts">
-  import Globe from "@lucide/svelte/icons/globe";
-  import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import { go } from "../router.svelte";
   import { site } from "../store.svelte";
 
-  let { id, named = false, onblue = false }: { id: string; named?: boolean; onblue?: boolean } = $props();
+  let { id }: { id: string } = $props();
   let text = $state("");
   let error = $state("");
   let input: HTMLInputElement;
@@ -27,9 +25,8 @@
   }
 </script>
 
-<form onsubmit={submit} novalidate class="w-full max-w-[480px]" style:view-transition-name={named ? "site" : undefined}>
+<form onsubmit={submit} novalidate class="w-full max-w-[540px]">
   <div class={["box", { bad: error }]}>
-    <Globe class="ml-3 text-muted" />
     <label class="sr-only" for={id}>Your website</label>
     <input
       {id}
@@ -45,63 +42,45 @@
       aria-invalid={!!error}
       aria-describedby={error ? `${id}-error` : undefined}
     />
-    <button class="btn btn-primary go !h-11 !px-4 !text-[15px]">Start with my site<ArrowRight class="arrow" /></button>
+    <button class="btn btn-need !h-auto !px-5 !text-lg">Start with my site</button>
   </div>
-  {#if error}<p id="{id}-error" role="alert" class={["mt-2.5 text-left text-sm font-medium", onblue ? "text-white" : "text-red"]}>{error}</p>{/if}
+  {#if error}<p id="{id}-error" role="alert" class="mt-2.5 font-semibold text-need">{error}</p>{/if}
 </form>
 
 <style>
   .box {
     display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 5px;
+    height: 60px;
     background: #fff;
-    border: 1px solid #cfcfda;
-    border-radius: 15px;
-    box-shadow: 0 1px 2px rgb(26 26 60 / 0.06), 0 8px 24px rgb(26 26 60 / 0.06);
-    transition:
-      border-color 0.2s,
-      box-shadow 0.25s;
+    border-radius: 0 14px 0 0;
   }
   .box:focus-within {
-    border-color: var(--color-blue);
-    box-shadow: 0 0 0 4px rgb(47 91 234 / 0.16);
+    outline: 3px solid var(--color-need);
+    outline-offset: 3px;
   }
   .bad {
-    border-color: var(--color-red);
-    animation: nudge 0.36s var(--out);
+    background: var(--color-red-soft);
   }
   input {
     flex: 1;
     min-width: 0;
-    height: 44px;
-    padding-inline: 6px;
+    padding-inline: 16px;
     background: none;
     color: var(--color-ink);
-    font-size: 16px;
+    font-size: 19px;
     outline: none;
   }
   input::placeholder {
-    color: #6b6b78;
-  }
-  .go :global(.arrow) {
-    transition: translate 0.4s var(--spring);
-  }
-  .go:hover :global(.arrow) {
-    translate: 3px 0;
-  }
-  @keyframes nudge {
-    25% {
-      translate: -5px 0;
-    }
-    60% {
-      translate: 4px 0;
-    }
+    color: #587064;
   }
   @media (max-width: 440px) {
-    .go :global(.arrow) {
-      display: none;
+    .box :global(.btn) {
+      padding-inline: 12px !important;
+      font-size: 16px !important;
+    }
+    input {
+      padding-inline: 12px 4px;
+      font-size: 17px;
     }
   }
 </style>
