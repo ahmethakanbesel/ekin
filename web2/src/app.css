@@ -430,6 +430,7 @@
     }
   }
   .scroll {
+    position: relative;
     overflow: auto;
     overscroll-behavior: auto;
     scrollbar-width: thin;
