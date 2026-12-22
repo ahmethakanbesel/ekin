@@ -1,0 +1,487 @@
+@import "tailwindcss";
+
+:root {
+  /* The reader's own size up to a 1920px window, then larger with it: 16px becomes 19 at
+     2560 and 25.6 at 3840. Everything below is in rem, so a 4K screen gets a bigger interface, not a tiny one. */
+  font-size: clamp(100%, 100% + (100vw - 120rem) * 0.005, 180%);
+  color-scheme: light dark;
+  --c-work: light-dark(#6d45cf, #bba5fa);
+  --c-work-soft: light-dark(#f3effc, #251f3b);
+  --c-field: light-dark(#8a8f9c, #6a6f7c);
+  --c-hue-1: light-dark(#3979fa, #5b8cff);
+  --c-hue-2: light-dark(#e18b21, #f0ab55);
+  --c-hue-3: light-dark(#18aa87, #4fd3b4);
+  --c-hue-4: light-dark(#845de5, #a98cf5);
+  --c-hue-5: light-dark(#ed4765, #ff8097);
+  --c-page: light-dark(#fafafb, #0e0f12);
+  --c-surface: light-dark(#ffffff, #16171b);
+  --c-raised: light-dark(#ffffff, #1f2126);
+  --c-fill: light-dark(#f2f3f6, #22242a);
+  --c-press: light-dark(#e8eaef, #2c2f37);
+  --c-line: light-dark(#e4e5e9, #2a2c33);
+  --c-ink: light-dark(#191b21, #f3f4f7);
+  --c-muted: light-dark(#676b76, #a0a4b0);
+  --c-blue: light-dark(#2f6bf0, #4a7dfa);
+  --c-blue-deep: light-dark(#2059d8, #6390ff);
+  --c-blue-ink: light-dark(#235ed2, #8fb3ff);
+  --c-blue-soft: light-dark(#edf3ff, #182441);
+  --c-green: light-dark(#087e53, #5fd8a5);
+  --c-green-soft: light-dark(#e6f9ef, #10291f);
+  --c-red: light-dark(#c62a4a, #ff93a6);
+  --c-red-soft: light-dark(#fdedf0, #37171f);
+  --sh-card: 0 1px 2px light-dark(rgb(18 22 39 / 0.05), rgb(0 0 0 / 0.3));
+  --sh-control: 0 1px 2px light-dark(rgb(18 22 39 / 0.1), rgb(0 0 0 / 0.4)), 0 0 0 0.5px light-dark(rgb(18 22 39 / 0.08), rgb(255 255 255 / 0.08));
+  --sh-float: 0 2px 8px light-dark(rgb(18 22 39 / 0.06), rgb(0 0 0 / 0.3)), 0 16px 48px light-dark(rgb(18 22 39 / 0.16), rgb(0 0 0 / 0.55));
+  --sh-window: 0 2px 6px rgb(18 22 39 / 0.08), 0 32px 72px rgb(18 22 39 / 0.22);
+
+  /* A lively spring for things that move, a calm one for things that resize. */
+  --spring: linear(0, 0.0425, 0.1435, 0.2724, 0.4081, 0.5374, 0.6526, 0.7501, 0.8292, 0.8909, 0.9371, 0.9702, 0.9928, 1.0071, 1.0153, 1.0191, 1.0199, 1.0188, 1.0167, 1.0141, 1.0114, 1.0089, 1.0066, 1.0047, 1.0032, 1.002, 1.0011, 1.0005, 1.0001, 0.9998, 1);
+  --settle: linear(0, 0.05, 0.1605, 0.2914, 0.4209, 0.538, 0.6384, 0.7214, 0.7882, 0.8408, 0.8815, 0.9127, 0.9362, 0.9537, 0.9667, 0.9762, 0.9832, 0.9882, 0.9917, 0.9943, 0.9961, 0.9973, 0.9982, 0.9988, 1);
+  --move: 0.5s;
+  --press: 0.96;
+  accent-color: var(--c-blue-ink);
+  scrollbar-color: var(--c-line) transparent;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+/* Movement switches off here; colour and opacity changes stay. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --move: 0s;
+    --press: 1;
+  }
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-page: var(--c-page);
+  --color-surface: var(--c-surface);
+  --color-raised: var(--c-raised);
+  --color-fill: var(--c-fill);
+  --color-press: var(--c-press);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-blue: var(--c-blue);
+  --color-blue-ink: var(--c-blue-ink);
+  --color-blue-soft: var(--c-blue-soft);
+  --color-on: #ffffff;
+  --color-amber: light-dark(#955a0c, #f0ab55);
+  --color-amber-soft: light-dark(#fdf3e4, #33240f);
+  --color-work: var(--c-work);
+  --color-work-soft: var(--c-work-soft);
+  --color-hue-1: var(--c-hue-1);
+  --color-hue-2: var(--c-hue-2);
+  --color-hue-3: var(--c-hue-3);
+  --color-hue-4: var(--c-hue-4);
+  --color-hue-5: var(--c-hue-5);
+  --color-green: var(--c-green);
+  --color-green-soft: var(--c-green-soft);
+  --color-red: var(--c-red);
+  --color-red-soft: var(--c-red-soft);
+  --shadow-card: var(--sh-card);
+  --shadow-control: var(--sh-control);
+  --shadow-float: var(--sh-float);
+  --shadow-window: var(--sh-window);
+}
+
+@layer base {
+  body {
+    background: var(--c-page);
+    color: var(--c-ink);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--c-blue-ink);
+  }
+  ::selection {
+    background: #cfdfff;
+    color: #191b21;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button,
+  [role="tab"],
+  [role="switch"],
+  [role="menuitem"],
+  [role="checkbox"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--c-blue-ink);
+    outline-offset: 2px;
+  }
+  svg.lucide {
+    width: 1.0625rem;
+    height: 1.0625rem;
+    stroke-width: 1.8;
+    flex-shrink: 0;
+  }
+  time,
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4375rem;
+    min-height: 2.25rem;
+    padding-inline: 0.875rem;
+    border-radius: 0.625rem;
+    font-size: 0.875rem;
+    font-weight: 550;
+    white-space: nowrap;
+    user-select: none;
+    transition:
+      scale var(--move) var(--spring),
+      background-color 0.18s,
+      color 0.18s;
+  }
+  .btn:active {
+    scale: var(--press);
+    transition-duration: 0.09s, 0.18s, 0.18s;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .btn-blue {
+    background: var(--c-blue);
+    color: #fff;
+  }
+  .btn-blue:hover {
+    background: var(--c-blue-deep);
+  }
+  .btn-ink {
+    background: linear-gradient(light-dark(#33353b, #fbfbfd), light-dark(#16171a, #dfe1e8));
+    color: light-dark(#fff, #16171a);
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 0.15),
+      0 2px 4px rgb(0 0 0 / 0.13);
+  }
+  .btn-ink:hover {
+    background: linear-gradient(light-dark(#474a52, #fff), light-dark(#24262a, #eff0f4));
+  }
+  .btn-red {
+    background: var(--c-red-soft);
+    color: var(--c-red);
+  }
+  .btn-red:hover {
+    background: color-mix(in oklab, var(--c-red) 18%, var(--c-surface));
+  }
+  .btn-sm {
+    min-height: 1.875rem;
+    padding-inline: 0.625rem;
+    font-size: 0.8125rem;
+    border-radius: 0.5rem;
+  }
+  .btn-sm.btn-icon {
+    width: 1.875rem;
+    padding: 0;
+  }
+  .btn[aria-disabled="true"] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .link {
+    color: var(--c-blue-ink);
+    font-weight: 500;
+  }
+  .link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    height: 1.375rem;
+    padding-inline: 0.5rem;
+    border-radius: 99rem;
+    font-size: 0.75rem;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .rows {
+    border-top: 1px solid var(--c-line);
+  }
+  .rows > * {
+    border-bottom: 1px solid var(--c-line);
+  }
+  .table {
+    width: 100%;
+    text-align: left;
+    border-collapse: collapse;
+  }
+  .table th {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 450;
+    color: var(--c-muted);
+    border-bottom: 1px solid var(--c-line);
+    white-space: nowrap;
+  }
+  .table td {
+    padding: 0.6875rem 0.75rem;
+    border-bottom: 1px solid var(--c-line);
+    vertical-align: middle;
+  }
+  .table :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .table :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .table .n {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .skel {
+    border-radius: 0.625rem;
+    background: var(--c-fill);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .skel {
+      animation: breathe 1.6s ease-in-out infinite alternate;
+    }
+  }
+  .prose :is(p, ul, ol, blockquote, table, pre) {
+    margin-block: 0.9em;
+  }
+  .prose :is(h1, h2, h3, h4) {
+    margin: 1.5em 0 0.5em;
+    line-height: 1.25;
+  }
+  .prose h1 {
+    font-size: 1.75em;
+  }
+  .prose h2 {
+    font-size: 1.35em;
+  }
+  .prose h3 {
+    font-size: 1.12em;
+  }
+  .prose ul {
+    list-style: disc;
+    padding-left: 1.3em;
+  }
+  .prose ol {
+    list-style: decimal;
+    padding-left: 1.4em;
+  }
+  .prose a {
+    color: var(--c-blue-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .prose blockquote {
+    padding-left: 1em;
+    border-left: 2px solid var(--c-line);
+    color: var(--c-muted);
+  }
+  .prose :is(code, pre) {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
+  .prose pre {
+    padding: 0.9em 1em;
+    overflow: auto;
+    border-radius: 0.6em;
+    background: var(--c-fill);
+  }
+  .prose :is(td, th) {
+    padding: 0.4em 0.7em;
+    border: 1px solid var(--c-line);
+  }
+  .prose :is(img, iframe) {
+    max-width: 100%;
+    border-radius: 0.6em;
+  }
+  .btn-quiet {
+    background: var(--c-surface);
+    border: 1px solid var(--c-line);
+    box-shadow: var(--sh-card);
+  }
+  .btn-quiet:hover {
+    background: var(--c-fill);
+  }
+  .btn-bare:hover {
+    background: var(--c-fill);
+  }
+  .btn-icon {
+    width: 2.25rem;
+    padding: 0;
+  }
+  .input {
+    width: 100%;
+    background: var(--c-surface);
+    border: 1px solid var(--c-field);
+    border-radius: 0.6875rem;
+    padding: 0.5625rem 0.75rem;
+    transition: box-shadow 0.18s;
+  }
+  .input::placeholder {
+    color: var(--c-muted);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--c-blue-ink);
+    box-shadow: 0 0 0 0.1875rem color-mix(in oklab, var(--c-blue) 35%, transparent);
+  }
+  .input[aria-invalid="true"] {
+    border-color: var(--c-red);
+  }
+  .input:disabled {
+    opacity: 0.55;
+  }
+  textarea.input {
+    field-sizing: content;
+    min-height: 5.5rem;
+    max-height: 60vh;
+    resize: vertical;
+  }
+  .panel {
+    background: var(--c-surface);
+    border: 1px solid var(--c-line);
+    border-radius: 1.25rem;
+    box-shadow: var(--sh-card);
+  }
+  .float {
+    background: var(--c-raised);
+    border-radius: 0.875rem;
+    border: 1px solid var(--c-line);
+    box-shadow: var(--sh-float);
+    z-index: 70;
+  }
+  .menu {
+    padding: 0.3125rem;
+    min-width: 13.125rem;
+    transform-origin: var(--bits-dropdown-menu-content-transform-origin, var(--bits-popover-content-transform-origin, var(--bits-select-content-transform-origin, var(--bits-combobox-content-transform-origin))));
+  }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5625rem;
+    padding: 0.4375rem 0.5625rem;
+    border-radius: 0.5625rem;
+    font-size: 0.875rem;
+    outline: none;
+    user-select: none;
+  }
+  .menu-item[data-highlighted],
+  .menu-item[data-selected] {
+    background: var(--c-fill);
+  }
+  .float[data-state="open"] {
+    animation: fade 0.16s ease-out;
+  }
+  .float[data-state="closed"] {
+    animation: fade 0.12s ease-in reverse forwards;
+  }
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: light-dark(rgb(18 22 39 / 0.28), rgb(0 0 0 / 0.55));
+  }
+  .veil[data-state="open"] {
+    animation: fade 0.22s ease-out;
+  }
+  .veil[data-state="closed"] {
+    animation: fade 0.14s ease-in reverse forwards;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .float[data-state="open"] {
+      animation: pop 0.42s var(--spring);
+    }
+    .float[data-state="closed"] {
+      animation: unpop 0.13s ease-in forwards;
+    }
+  }
+  .spinner {
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 50%;
+    border: 2px solid color-mix(in oklab, currentColor 25%, transparent);
+    border-top-color: currentColor;
+    flex-shrink: 0;
+    animation: spin 0.8s linear infinite;
+    @media (prefers-reduced-motion: reduce) {
+      animation-duration: 6s;
+    }
+  }
+  .scroll {
+    overflow: auto;
+    overscroll-behavior: auto;
+    scrollbar-width: thin;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.95;
+    translate: 0 -0.25rem;
+  }
+}
+@keyframes unpop {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.55;
+  }
+}
+@keyframes slide-in {
+  from {
+    translate: 100% 0;
+  }
+}
+@keyframes slide-out {
+  to {
+    translate: 100% 0;
+  }
+}
+@layer components {
+  .page {
+    max-width: 96rem;
+    margin-inline: auto;
+    padding: 2.25rem clamp(1.25rem, 3vw, 3rem) 6rem;
+  }
+  .page-narrow {
+    max-width: 66rem;
+  }
+}
