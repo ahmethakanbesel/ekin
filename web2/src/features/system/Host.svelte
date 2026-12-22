@@ -71,8 +71,8 @@
         <h4 class="font-semibold">{t.groups.render}</h4>
         <div class="grid items-start gap-5 sm:grid-cols-2">
           {#each RENDER_FIELDS as f (f.name)}<Row label={f.label} hint={f.hint(v[f.name])} error={form.error(f.name)}>{#snippet children(x)}<Num {...x} step={f.step} value={v[f.name]} onchange={(s) => (v[f.name] = s)} onblur={() => form.touch(f.name)} />{/snippet}</Row>{/each}
-          <div><p class="mb-2 font-medium">{t.previewFps}</p><Segmented name={t.previewFps} value={v.previewFps} items={["15", "24", "30"].map((n) => ({ id: n, text: t.fps(n) }))} onpick={(n) => (v.previewFps = n)} /><p class="mt-1.5 text-sm text-muted">{t.previewFpsHint}</p></div>
-          <div><p class="mb-2 font-medium">{t.finalFps}</p><Segmented name={t.finalFps} value={v.finalFps} items={["30", "60"].map((n) => ({ id: n, text: t.fps(n) }))} onpick={(n) => (v.finalFps = n)} /><p class="mt-1.5 text-sm text-muted">{t.finalFpsHint}</p></div>
+          <div><p class="mb-2 font-medium">{t.previewFps} <span class="font-normal text-muted">fps</span></p><Segmented name={t.previewFps} value={v.previewFps} items={["15", "24", "30"].map((n) => ({ id: n, text: n }))} onpick={(n) => (v.previewFps = n)} /><p class="mt-1.5 text-sm text-muted">{t.previewFpsHint}</p></div>
+          <div><p class="mb-2 font-medium">{t.finalFps} <span class="font-normal text-muted">fps</span></p><Segmented name={t.finalFps} value={v.finalFps} items={["30", "60"].map((n) => ({ id: n, text: n }))} onpick={(n) => (v.finalFps = n)} /><p class="mt-1.5 text-sm text-muted">{t.finalFpsHint}</p></div>
         </div>
       </section>
     </div>
