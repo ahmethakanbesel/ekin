@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Ekin drafts videos, articles and site fixes on a schedule and holds every piece until you approve it." />
+    <title>Ekin</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script>
+      const saved = localStorage.getItem("ekin-theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
