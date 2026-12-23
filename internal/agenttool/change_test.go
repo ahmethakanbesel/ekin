@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ahmethakanbesel/ekin/internal/adapter/render"
 	"github.com/ahmethakanbesel/ekin/internal/agenttool"
 )
 
@@ -157,5 +159,55 @@ func TestBuildAndDiffTools(t *testing.T) {
 	e.Spec = agenttool.Spec{}
 	if err := agenttool.Run(ctx, e, []string{"build"}); err == nil {
 		t.Fatal("build ran outside a change")
+	}
+}
+
+func TestRunKeepsWhatTheScriptWrites(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	t.Setenv("EKIN_SECRET_KEY", "secret")
+	ctx := context.Background()
+	dir, repo := changeDir(t)
+	write(t, repo, "scripts/make.mjs", `import { writeFileSync } from "node:fs";
+writeFileSync("out.pdf", Buffer.from([37, 80, 68, 70, 0, 255]));
+console.log(process.env.CHROME_PATH, process.env.EKIN_SECRET_KEY ?? "no secret", process.argv[2]);
+`)
+	write(t, repo, "scripts/fail.mjs", "process.exit(3);\n")
+	write(t, dir, "outside.mjs", "")
+	if err := os.Symlink(filepath.Join(dir, "outside.mjs"), filepath.Join(repo, "link.mjs")); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	env := agenttool.Env{Spec: agenttool.Spec{Change: true}, Dir: dir, Stdout: &out, Stderr: &out,
+		Renderer: render.Renderer{Chrome: "/opt/chrome"}}
+
+	if err := agenttool.Run(ctx, env, []string{"run", "scripts/make.mjs", "arg"}); err != nil {
+		t.Fatalf("run: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "/opt/chrome no secret arg") {
+		t.Fatalf("output = %s", out.String())
+	}
+	if got, err := os.ReadFile(filepath.Join(repo, "out.pdf")); err != nil || len(got) != 6 {
+		t.Fatalf("the written file was not kept: %v %v", got, err)
+	}
+
+	for _, tc := range []struct {
+		name, want string
+		args       []string
+	}{
+		{"no script", "name the script", []string{"run"}},
+		{"not a script", "only a .js", []string{"run", "index.html"}},
+		{"missing", "no such script", []string{"run", "scripts/none.mjs"}},
+		{"outside", "no such script", []string{"run", "../outside.mjs"}},
+		{"absolute", "no such script", []string{"run", filepath.Join(dir, "outside.mjs")}},
+		{"link out", "no such script", []string{"run", "link.mjs"}},
+		{"failing", "exit 3", []string{"run", "scripts/fail.mjs"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := agenttool.Run(ctx, env, tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }

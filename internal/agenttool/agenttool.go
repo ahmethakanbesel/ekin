@@ -75,7 +75,7 @@ type Spec struct {
 	// Below 1 counts as 1, since a preview may still render at 1080p.
 	FinalScale float64 `json:"finalScale,omitempty"`
 	// Change marks a change to the site: the repository is in RepoDir,
-	// and build and diff are the only tools.
+	// and build, run and diff are the only tools.
 	Change bool `json:"change,omitempty"`
 	// Build is how the change's site is built; nil when it has no build.
 	Build *BuildSpec `json:"build,omitempty"`
@@ -152,6 +152,8 @@ const usage = `usage: ekin tool <command> [flags]
                                                    thumbnails/stills/<t>.jpg
   cover  <file> --alt "what it shows"              an article: make a photo from assets/ the featured image
   build                                            a change: run the site's build on repo/
+  run    <script> [args]                           a change: run a script of repo/ with node,
+                                                   keeping the files it writes
   diff                                             a change: show it, and write change.patch
 `
 
@@ -233,6 +235,8 @@ func Run(ctx context.Context, e Env, args []string) error {
 			return errors.New("usage: ekin tool cover <file in assets/> --alt \"what it shows\"")
 		}
 		return e.cover(file, *alt)
+	case "run":
+		return e.run(ctx, args[1:])
 	case "build":
 		if err := fs.Parse(args[1:]); err != nil {
 			return err

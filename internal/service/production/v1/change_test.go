@@ -158,7 +158,8 @@ func TestChangeFromFindingsToPublication(t *testing.T) {
 	}
 	req := cf.agent.prompts[len(cf.agent.prompts)-1]
 	allowed := strings.Join(req.Allowed, ",")
-	if !strings.Contains(allowed, "Bash(ekin tool build)") || !strings.Contains(allowed, "Bash(ekin tool diff)") || strings.Contains(allowed, "tool:*") {
+	if !strings.Contains(allowed, "Bash(ekin tool build)") || !strings.Contains(allowed, "Bash(ekin tool diff)") ||
+		!strings.Contains(allowed, "Bash(ekin tool run:*)") || strings.Contains(allowed, "tool:*") {
 		t.Fatalf("change agent may run %s", allowed)
 	}
 	brief, _ := os.ReadFile(filepath.Join(req.Dir, "BRIEF.md"))

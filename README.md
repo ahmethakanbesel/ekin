@@ -286,7 +286,9 @@ gives it back, and a crawl that no longer raises it resolves it.
 
 The agent works on a copy of the repository (the GitHub repository at the tip of its
 branch, or the local checkout, as set in **Settings › Publishing › Blog**). It may edit
-files there and run two commands, `ekin tool build` and `ekin tool diff`, nothing else. The build is
+files there and run three commands, nothing else: `ekin tool build`, `ekin tool diff`, and
+`ekin tool run <script>`, which runs one of the repository's scripts with node and keeps what it
+writes (a PDF the site generates, say), with `CHROME_PATH` set to Ekin's Chrome. The build is
 the **Build command** in Settings › Site (for example `bun install --frozen-lockfile && bun run build`); it runs
 at the repository's root with none of Ekin's or the agent's secrets in its environment,
 and whatever it writes is cleaned up, so build output never becomes part of the change. A

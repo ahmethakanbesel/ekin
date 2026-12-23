@@ -273,33 +273,10 @@ func RunBuild(ctx context.Context, dir string, spec BuildSpec) (BuildResult, err
 	if err := os.MkdirAll(home, 0o750); err != nil {
 		return BuildResult{}, err
 	}
-	bctx, cancel := context.WithTimeout(ctx, spec.timeout())
-	defer cancel()
 	// The site's build command, as an owner set it in the site settings:
-	// running it is the point, in a scrubbed environment.
-	cmd := exec.CommandContext(bctx, "/bin/sh", "-c", spec.Command) //nolint:gosec // see above
-	cmd.Dir = repo
-	// Only what a build needs: never the agent's credentials or Ekin's
-	// settings.
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LANG=C.UTF-8", "CI=true", "TERM=dumb",
-		"NO_COLOR=1", "TMPDIR=" + home}
-	tail := &tailBuffer{max: buildOutputTail}
-	cmd.Stdout, cmd.Stderr = tail, tail
-	killGroup(cmd)
-	start := time.Now()
-	runErr := cmd.Run()
-	res := BuildResult{Tree: tree, OK: runErr == nil, Seconds: time.Since(start).Round(100 * time.Millisecond).Seconds(),
-		Output: tail.String(), At: time.Now().UTC()}
-	if runErr != nil {
-		res.ExitCode = -1
-		var ee *exec.ExitError
-		if errors.As(runErr, &ee) {
-			res.ExitCode = ee.ExitCode()
-		}
-		if bctx.Err() == context.DeadlineExceeded {
-			res.Output += fmt.Sprintf("\n[ekin: the build ran longer than %s and was stopped]", spec.timeout())
-		}
-	}
+	// running it is the point.
+	res := runScrubbed(ctx, repo, home, spec.timeout(), nil, "/bin/sh", "-c", spec.Command)
+	res.Tree = tree
 	if ctx.Err() != nil {
 		return res, ctx.Err()
 	}
@@ -311,6 +288,89 @@ func RunBuild(ctx context.Context, dir string, spec BuildSpec) (BuildResult, err
 		return res, err
 	}
 	return res, nil
+}
+
+// runScrubbed runs a command of the site's repository at its root, with
+// only what a build needs in its environment (never the agent's
+// credentials or Ekin's settings) plus extraEnv.
+func runScrubbed(ctx context.Context, repo, home string, timeout time.Duration, extraEnv []string, name string, args ...string) BuildResult {
+	bctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(bctx, name, args...) //nolint:gosec // running the site's own code is the point
+	cmd.Dir = repo
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LANG=C.UTF-8", "CI=true", "TERM=dumb",
+		"NO_COLOR=1", "TMPDIR=" + home}, extraEnv...)
+	tail := &tailBuffer{max: buildOutputTail}
+	cmd.Stdout, cmd.Stderr = tail, tail
+	killGroup(cmd)
+	start := time.Now()
+	runErr := cmd.Run()
+	res := BuildResult{OK: runErr == nil, Seconds: time.Since(start).Round(100 * time.Millisecond).Seconds(),
+		Output: tail.String(), At: time.Now().UTC()}
+	if runErr != nil {
+		res.ExitCode = -1
+		var ee *exec.ExitError
+		if errors.As(runErr, &ee) {
+			res.ExitCode = ee.ExitCode()
+		} else {
+			res.Output += "\n[ekin: " + runErr.Error() + "]"
+		}
+		if bctx.Err() == context.DeadlineExceeded {
+			res.Output += fmt.Sprintf("\n[ekin: stopped after running longer than %s]", timeout)
+		}
+	}
+	return res
+}
+
+// run runs one of the repository's scripts with node and, unlike build,
+// keeps what it writes: how a change gets files its site generates, such
+// as a PDF.
+func (e Env) run(ctx context.Context, args []string) error {
+	if !e.Spec.Change {
+		return errors.New("run is for changes to the site; this task has no repository")
+	}
+	if len(args) == 0 {
+		return errors.New("name the script to run, from the repository's root: ekin tool run scripts/pdf.mjs")
+	}
+	repo := filepath.Join(e.Dir, RepoDir)
+	script := filepath.FromSlash(args[0])
+	switch filepath.Ext(script) {
+	case ".js", ".mjs", ".cjs", ".ts":
+	default:
+		return fmt.Errorf("%s: only a .js, .mjs, .cjs or .ts script can be run", args[0])
+	}
+	// The root refuses a path, or a link, that leads out of the repository.
+	root, err := os.OpenRoot(repo)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	if info, err := root.Stat(script); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("%s: no such script in the repository", args[0])
+	}
+	home, err := filepath.Abs(filepath.Join(e.Dir, homeDir))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(home, 0o750); err != nil {
+		return err
+	}
+	timeout := DefaultBuildTimeout
+	if e.Spec.Build != nil {
+		timeout = e.Spec.Build.timeout()
+	}
+	var env []string
+	if e.Renderer.Chrome != "" {
+		env = append(env, "CHROME_PATH="+e.Renderer.Chrome)
+	}
+	// "./" so that a name starting with "-" is not read as an option.
+	res := runScrubbed(ctx, repo, home, timeout, env, "node", append([]string{"./" + args[0]}, args[1:]...)...)
+	_, _ = fmt.Fprintln(e.Stdout, res.Output)
+	if !res.OK {
+		return fmt.Errorf("the script failed (exit %d after %.0f s)", res.ExitCode, res.Seconds)
+	}
+	_, _ = fmt.Fprintf(e.Stdout, "The script finished in %.0f s. What it wrote in the repository is part of the change (check with ekin tool diff).\n", res.Seconds)
+	return nil
 }
 
 // restore makes repo's files exactly tree again (ignored files aside).

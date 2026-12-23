@@ -575,8 +575,8 @@ func short(sha string) string {
 	return sha
 }
 
-// changeAllowed are a change agent's shell commands: the build and the
-// diff, as the instructions spell them and by absolute path.
+// changeAllowed are a change agent's shell commands: the build, the
+// repository's scripts and the diff, as the instructions spell them and by absolute path.
 func (s *Service) changeAllowed(ctx context.Context) []string {
 	var allowed []string
 	bins := []string{"ekin"}
@@ -587,7 +587,7 @@ func (s *Service) changeAllowed(ctx context.Context) []string {
 		bins = append(bins, bin)
 	}
 	for _, b := range bins {
-		allowed = append(allowed, "Bash("+b+" tool build)", "Bash("+b+" tool diff)")
+		allowed = append(allowed, "Bash("+b+" tool build)", "Bash("+b+" tool diff)", "Bash("+b+" tool run:*)")
 	}
 	return allowed
 }

@@ -36,5 +36,10 @@ content and configuration, never generated output such as `dist/` or `public/` b
    could not fix, with the reason.
 {{- end}}
 
-The only shell commands you can run are `{{.Tool}} build` and `{{.Tool}} diff`. When
+When the job needs a file the site generates with a script (a PDF, an image, a data file), write
+or edit that script the way the repository does its others, run it with
+`{{.Tool}} run <path from repo/>` (node; `CHROME_PATH` points at a headless Chrome), and keep
+the file it writes. Never link to a file that does not exist.
+
+The only shell commands you can run are `{{.Tool}} build`, `{{.Tool}} run` and `{{.Tool}} diff`. When
 `summary.md` is written and the build passes, reply with one sentence summarising the change.
