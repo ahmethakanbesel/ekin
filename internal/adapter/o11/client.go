@@ -99,7 +99,7 @@ func (c Client) post(ctx context.Context, op string, body map[string]any, out an
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("o11: %s returned HTTP %d", op, resp.StatusCode)
 	}

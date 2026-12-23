@@ -54,8 +54,8 @@ type repoFiles interface {
 	// List returns every file path, slash-separated and relative to the
 	// repository root; truncated when the list is not complete.
 	List(ctx context.Context) (paths []string, truncated bool, err error)
-	// Read returns at most max bytes from the start of a file.
-	Read(ctx context.Context, path string, max int) ([]byte, error)
+	// Read returns at most limit bytes from the start of a file.
+	Read(ctx context.Context, path string, limit int) ([]byte, error)
 }
 
 type githubFiles struct {
@@ -68,8 +68,8 @@ func (g githubFiles) List(ctx context.Context) ([]string, bool, error) {
 	return g.s.gh.Tree(ctx, g.token, g.repo, g.branch)
 }
 
-func (g githubFiles) Read(ctx context.Context, p string, max int) ([]byte, error) {
-	return g.s.gh.File(ctx, g.token, g.repo, g.branch, p, max)
+func (g githubFiles) Read(ctx context.Context, p string, limit int) ([]byte, error) {
+	return g.s.gh.File(ctx, g.token, g.repo, g.branch, p, limit)
 }
 
 type dirFiles struct{ root string }
@@ -102,13 +102,13 @@ func (d dirFiles) List(context.Context) ([]string, bool, error) {
 	return out, len(out) >= walkLimit, err
 }
 
-func (d dirFiles) Read(_ context.Context, p string, max int) ([]byte, error) {
+func (d dirFiles) Read(_ context.Context, p string, limit int) ([]byte, error) {
 	f, err := os.Open(filepath.Join(d.root, filepath.FromSlash(p))) //nolint:gosec // inside the configured checkout
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	buf := make([]byte, max)
+	buf := make([]byte, limit)
 	n, err := io.ReadFull(f, buf)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return nil, err

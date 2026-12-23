@@ -24,9 +24,10 @@ type Repository interface {
 
 type SQLite struct{ q db.QuerierSource }
 
+// NewSQLite is the ledger kept in the database.
 func NewSQLite(q db.QuerierSource) *SQLite { return &SQLite{q: q} }
 
-// Check and insert in one writer statement so simultaneous jobs cannot spend
+// Reserve checks and inserts in one writer statement so simultaneous jobs cannot spend
 // the same remaining allowance. Duplicate IDs stay blocked across months.
 func (r *SQLite) Reserve(ctx context.Context, ws uuid.UUID, h usage.Reservation) error {
 	if ws == uuid.Nil || h.ID() == uuid.Nil {
@@ -95,6 +96,7 @@ type InMemory struct {
 	rows map[uuid.UUID]map[uuid.UUID]entry
 }
 
+// NewInMemory is the ledger kept in memory.
 func NewInMemory() *InMemory { return &InMemory{rows: make(map[uuid.UUID]map[uuid.UUID]entry)} }
 func (r *InMemory) Reserve(_ context.Context, ws uuid.UUID, h usage.Reservation) error {
 	r.mu.Lock()

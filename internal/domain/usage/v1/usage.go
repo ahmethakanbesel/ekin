@@ -23,6 +23,7 @@ type Reservation struct {
 	at             time.Time
 }
 
+// New reserves up to ceiling for one paid request against the monthly limit.
 func New(request uuid.UUID, operation string, ceiling, monthlyLimit int64, at time.Time) (Reservation, error) {
 	if request == uuid.Nil || strings.TrimSpace(operation) == "" || ceiling <= 0 || at.IsZero() {
 		return Reservation{}, ErrInvalid
@@ -41,6 +42,7 @@ func (r Reservation) At() time.Time     { return r.at }
 // MaxPrior avoids overflow when comparing a new hold against a monthly limit.
 func (r Reservation) MaxPrior() int64 { return r.limit - r.ceiling }
 
+// Month is the start of at's UTC month and of the one after it.
 func Month(at time.Time) (time.Time, time.Time) {
 	at = at.UTC()
 	start := time.Date(at.Year(), at.Month(), 1, 0, 0, 0, 0, time.UTC)

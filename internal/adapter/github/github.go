@@ -270,9 +270,9 @@ func (c *Client) Tree(ctx context.Context, token, repo, ref string) (paths []str
 	return paths, tree.Truncated, nil
 }
 
-// File returns the start of the file at path of repo at ref: at most max
+// File returns the start of the file at path of repo at ref: at most limit
 // bytes.
-func (c *Client) File(ctx context.Context, token, repo, ref, path string, max int) ([]byte, error) {
+func (c *Client) File(ctx context.Context, token, repo, ref, path string, limit int) ([]byte, error) {
 	var f struct {
 		Type     string `json:"type"`
 		Encoding string `json:"encoding"`
@@ -289,8 +289,8 @@ func (c *Client) File(ctx context.Context, token, repo, ref, path string, max in
 	if err != nil {
 		return nil, fmt.Errorf("github: %s: %w", path, err)
 	}
-	if len(raw) > max {
-		raw = raw[:max]
+	if len(raw) > limit {
+		raw = raw[:limit]
 	}
 	return raw, nil
 }

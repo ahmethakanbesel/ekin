@@ -30,6 +30,7 @@ type Service struct {
 	now       func() time.Time
 }
 
+// NewService meters one workspace's paid requests against its monthly limit.
 func NewService(ledger repo.Repository, workspace uuid.UUID, wallet Wallet, monthlyMicros int64) *Service {
 	return &Service{ledger: ledger, reserve: ledger.Reserve, workspace: workspace, wallet: wallet, limit: monthlyMicros, now: time.Now}
 }
